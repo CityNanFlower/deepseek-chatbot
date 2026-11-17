@@ -24,7 +24,7 @@ export const zh = {
   back: '返回',
   voiceCall: '语音通话',
   voiceCallComingSoon: '语音通话功能开发中，敬请期待',
-  appName: 'DeepSeek Chatbot',
+  appName: 'DeepSeek ChatBot',
   appNameShort: 'DeepSeek',
   searchConversations: '搜索对话内容',
   searchConversationsSearching: '搜索中…',

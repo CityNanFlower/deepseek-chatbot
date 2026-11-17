@@ -1,7 +1,7 @@
 {
-  "name": "DeepSeek Chatbot",
+  "name": "DeepSeek ChatBot",
   "short_name": "DeepSeek",
-  "description": "DeepSeek 满血版客户端：普通 / 专家 / 入戏三模式，本地优先的 AI 聊天助手。",
+  "description": "DeepSeek 满血版客户端：极速 / 专家 / 创作三模式，本地优先的 AI 聊天助手。",
   "id": "/",
   "start_url": ".",
   "scope": ".",
