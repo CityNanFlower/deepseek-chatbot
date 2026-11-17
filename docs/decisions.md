@@ -7,7 +7,7 @@
 
 ## 0. 存档：2026-11-16 白天已拍板（Qoder 会话，来源 memory/交接书）
 
-- 产品名 **DeepSeek Chatbot**；logo 原创鲸尾；非官方免责声明。
+- 产品名 **DeepSeek ChatBot**（大小写固定，不写 Chatbot）；logo 原创鲸尾；非官方免责声明。
 - 三模式命名：**普通 / 专家 / 创作**（「入戏」已否决）。
 - key 策略 **BYOK**：不代登录、不自动建 key；key 不进日志。
 - 第一版**无后端**（本地优先 PWA）。
@@ -245,3 +245,16 @@
 - 官方字段（标题/时间/消息树/分支/片段/图片/`accumulated_token_usage`）保持原样；不增加额外 ZIP 条目；`pinned` 官方字段恒 false，置顶放扩展。
 - 验收矩阵：官方 ZIP → Web/App；Web/App 导出 → 官方 chat-demo；Web↔App 双向往返（含扩展）；旧 v4 → 新 Web/App；损坏/未知版本/缺 manifest 不破坏本地数据。
 - 细节与 Android 实施方案见 `docs/native-android-plan.md`。
+
+## 12. Web / App 分工与入口差异（2026-11-17 拍板）
+
+- **完整差异表见 `docs/platform-differences.md`**，本节只记不可再讨论的结论。
+- 产品名固定 **DeepSeek ChatBot**（大小写不可改）。
+- **先搬 App 再改 Web**：Web 窄屏现状（侧栏、输入框、设置、消息流）原样移植到 Android，之后才动 Web。
+- Web 桌面左下头像菜单固定三项：**下载手机应用 / 系统设置 / 帮助与反馈**；不做退出登录。
+- Web 手机/平板欢迎页右上：**发起新会话 + 下载手机应用**；会话页右上：**发起新会话 + 分享**；移除自动朗读与语音通话入口。
+- Web 窄屏其余部分（抽屉外观/动效、曲别针+麦克风/加号+语音、设置窄屏样式）**保持改动前状态**，不新增推挤/缩放动效。
+- App 头像菜单去掉「下载手机应用」，只留系统设置、帮助与反馈；App 输入区右下为加号 + 语音输入。
+- 下载手机应用：二维码与跳转统一指向 GitHub Releases；发布前用可配置常量占位。
+- 帮助与反馈：站内全屏页，参照官方 FAQ 版式但内容按本产品重写、logo 换鲸鱼标；反馈跳 `github.com/citynanflower/deepseek-chatbot/issues`。
+- Web 不提供实时语音通话；App 提供。语音输入与消息朗读两端都有。

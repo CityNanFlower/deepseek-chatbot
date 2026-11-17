@@ -109,3 +109,25 @@
 - [ ] contracts golden fixtures + 官方 chat-demo 双向实测——P0
 - [ ] Web 分发：桌面/平板保留全功能、手机轻量回退（不提供语音通话）——P1
 - [ ] Android 发布签名、版本号、隐私说明、真机验收——P1
+
+## #9 Web/App 分工 + App 窄屏对齐（2026-11-17 晚）`doing`
+
+> 详细状态与缺口见 `HANDOFF-2026-11-17-2.md`；差异口径见 `docs/platform-differences.md`。
+
+- [x] 冻结 Web/App 功能差异（decisions §12）
+- [x] 产品名统一 `DeepSeek ChatBot`；Android 启动图标换斜鲸尾
+- [x] Web 图标集自动生成 Android VectorDrawable（`apps/android/tools/gen_icons.py`）
+- [x] LocalSession 模型 + Portable v3 双向转换 + 单测
+- [x] 三模式/预设/体裁/系统提示/标题提示移植到 shared
+- [x] 流式块归并、请求组装、上下文预算/摘要 prompt
+- [x] 设置全量、会话仓库、附件仓库
+- [x] ViewModel：会话/流式/分支/重发/续写/导入导出/设置/余额
+- [x] Compose：主题、自定义图标、鲸鱼动效、模式轮换卡、输入卡、消息/Markdown
+- [x] 抽屉推挤 + 缩放 + 遮罩；搜索半屏→全屏；新会话卡；设置/帮助/用户菜单
+- [ ] **附件上传接入发送链路（P0）**
+- [ ] **语音输入（AudioRecord + ASR，P0）**
+- [ ] **朗读（TTS + AudioTrack，P0）**
+- [ ] 实时语音通话 / 震动 / 分享选择 / 会话多选
+- [ ] 设置页 Material 组件替换与视觉逐页对照
+- [ ] Web 改造：头像三项菜单、下载二维码、帮助页、移动顶栏
+- [ ] 双端 0 warning 收尾与提交
