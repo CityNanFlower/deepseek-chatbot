@@ -5,44 +5,43 @@ import io.github.citynanflower.deepseekchat.archive.PortableArchive
 import io.github.citynanflower.deepseekchat.archive.PortableBundle
 import io.github.citynanflower.deepseekchat.archive.PortableIndexEntry
 import io.github.citynanflower.deepseekchat.archive.PortableSession
-import io.github.citynanflower.deepseekchat.archive.portableJson
+import io.github.citynanflower.deepseekchat.local.LocalPreset
+import io.github.citynanflower.deepseekchat.local.LocalSession
+import io.github.citynanflower.deepseekchat.local.localJson
+import io.github.citynanflower.deepseekchat.local.toLocal
+import io.github.citynanflower.deepseekchat.local.toPortable
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
 /**
- * 会话仓库：每个会话一个 Portable v3 JSON 文件（内部存储也直接使用跨端格式）。
+ * 会话仓库：每个会话一个 LocalSession JSON 文件。
  * - 写入走临时文件 + rename，避免中途被杀留下截断 JSON；
+ * - 读取兼容旧版 Portable v3 JSON（首次读取后按需重写）；
  * - 导入先整体校验，再替换目录（staging → 正式），失败保留原数据。
  */
 class SessionRepository(context: Context) {
     private val root = File(context.filesDir, "sessions").apply { mkdirs() }
     private val imagesDir = File(context.filesDir, "images").apply { mkdirs() }
 
-    fun list(): List<PortableSession> =
+    fun list(): List<LocalSession> =
         root.listFiles()
             ?.filter { it.isFile && it.extension == "json" }
-            ?.mapNotNull { file ->
-                runCatching {
-                    portableJson.decodeFromString(PortableSession.serializer(), file.readText())
-                }.getOrNull()
-            }
-            ?.sortedByDescending { it.updated_at }
+            ?.mapNotNull { file -> readFile(file) }
+            ?.sortedWith(compareByDescending<LocalSession> { it.pinned }.thenByDescending { it.updatedAt })
             .orEmpty()
 
-    fun load(id: String): PortableSession? {
+    fun load(id: String): LocalSession? {
         val file = fileFor(id)
         if (!file.exists()) return null
-        return runCatching {
-            portableJson.decodeFromString(PortableSession.serializer(), file.readText())
-        }.getOrNull()
+        return readFile(file)
     }
 
-    fun save(session: PortableSession) {
+    fun save(session: LocalSession) {
         val target = fileFor(session.id)
         val temp = File(target.parentFile, target.name + ".tmp")
         FileOutputStream(temp).use { out ->
-            out.write(portableJson.encodeToString(PortableSession.serializer(), session).toByteArray())
+            out.write(localJson.encodeToString(LocalSession.serializer(), session).toByteArray())
             out.fd.sync()
         }
         if (!temp.renameTo(target)) {
@@ -55,15 +54,30 @@ class SessionRepository(context: Context) {
         fileFor(id).delete()
     }
 
+    fun deleteAll() {
+        root.listFiles()?.forEach { it.delete() }
+    }
+
+    fun setPinned(id: String, pinned: Boolean) {
+        val session = load(id) ?: return
+        save(session.copy(pinned = pinned, updatedAt = System.currentTimeMillis()))
+    }
+
+    fun rename(id: String, title: String) {
+        val session = load(id) ?: return
+        save(session.copy(title = title.trim(), updatedAt = System.currentTimeMillis()))
+    }
+
     fun replaceAll(bundle: PortableBundle) {
         val staging = File(root.parentFile, "sessions.staging")
         val backup = File(root.parentFile, "sessions.backup")
         staging.deleteRecursively()
         staging.mkdirs()
         try {
-            for (session in bundle.sessions) {
+            for (portable in bundle.sessions) {
+                val session = portable.toLocal()
                 val file = File(staging, safeName(session.id) + ".json")
-                file.writeText(portableJson.encodeToString(PortableSession.serializer(), session))
+                file.writeText(localJson.encodeToString(LocalSession.serializer(), session))
             }
             backup.deleteRecursively()
             if (root.exists() && !root.renameTo(backup)) {
@@ -74,7 +88,6 @@ class SessionRepository(context: Context) {
                 throw IllegalStateException("无法替换会话目录")
             }
             backup.deleteRecursively()
-            // 图片：按归档条目名保存（后续附件渲染使用）
             bundle.images.forEach { (path, bytes) ->
                 val name = path.substringAfterLast('/').substringAfterLast('\\')
                 if (name.isNotBlank()) {
@@ -91,33 +104,57 @@ class SessionRepository(context: Context) {
     fun exportBundle(): PortableBundle {
         val sessions = list()
         return PortableBundle(
-            sessions = sessions,
+            sessions = sessions.map { it.toPortable() },
             index = sessions.map { session ->
                 PortableIndexEntry(
                     id = session.id,
-                    title = session.title,
-                    pinned = session.pinned,
+                    title = session.title.takeIf { it.isNotBlank() },
+                    pinned = false,
                     message_count = session.messages.size,
-                    inserted_at = session.inserted_at,
-                    updated_at = session.updated_at,
+                    inserted_at = io.github.citynanflower.deepseekchat.archive.isoFromEpochMillis(session.createdAt),
+                    updated_at = io.github.citynanflower.deepseekchat.archive.isoFromEpochMillis(session.updatedAt),
                 )
             },
             images = emptyMap(),
         )
     }
 
-    fun newSession(modeId: String = "chat"): PortableSession {
-        val now = io.github.citynanflower.deepseekchat.archive.nowIso()
-        return PortableSession(
+    fun newSession(
+        modeId: String = "chat",
+        createModel: String? = null,
+        preset: LocalPreset? = null,
+        genreId: String? = null,
+        temperature: Double? = null,
+    ): LocalSession {
+        val now = System.currentTimeMillis()
+        return LocalSession(
             id = UUID.randomUUID().toString(),
-            title = null,
-            pinned = false,
-            current_message_id = 0,
-            inserted_at = now,
-            updated_at = now,
-            messages = emptyList(),
-            extension = io.github.citynanflower.deepseekchat.archive.PortableExtension(mode_id = modeId),
+            title = "",
+            createdAt = now,
+            updatedAt = now,
+            modeId = modeId,
+            createModel = if (modeId == "create") createModel else null,
+            preset = if (modeId == "create") preset else null,
+            genreId = if (modeId == "create") genreId else null,
+            temperature = if (modeId == "create") temperature else null,
+            rootMessageId = null,
         )
+    }
+
+    private fun readFile(file: File): LocalSession? {
+        val raw = runCatching { file.readText() }.getOrNull() ?: return null
+        val local = runCatching {
+            localJson.decodeFromString(LocalSession.serializer(), raw)
+        }.getOrNull()
+        if (local != null) return local
+        // 旧版直接存 Portable v3；读出来转换后顺手重写为本地格式。
+        val portable = runCatching {
+            io.github.citynanflower.deepseekchat.archive.portableJson
+                .decodeFromString(PortableSession.serializer(), raw)
+        }.getOrNull() ?: return null
+        val converted = portable.toLocal()
+        runCatching { save(converted) }
+        return converted
     }
 
     private fun fileFor(id: String): File = File(root, safeName(id) + ".json")
@@ -127,7 +164,7 @@ class SessionRepository(context: Context) {
         return cleaned.ifBlank { UUID.randomUUID().toString() }
     }
 
-    /** 仅测试/维护用：归档写出的原始字节。 */
+    /** 归档写出的原始字节。 */
     fun archiveBytes(): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         PortableArchive.write(exportBundle(), out)
