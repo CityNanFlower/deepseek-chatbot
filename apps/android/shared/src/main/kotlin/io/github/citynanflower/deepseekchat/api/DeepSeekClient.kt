@@ -1,0 +1,193 @@
+package io.github.citynanflower.deepseekchat.api
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+class ApiException(
+    val status: Int,
+    message: String,
+) : IOException(message)
+
+/**
+ * DeepSeek 官方 API 客户端（Android 端直连）。
+ *
+ * - 聊天走 Anthropic 兼容 Messages 流（SSE），与官方 App/网页同协议；
+ * - 语音走 /v1/tools/asr 与 /v1/tools/tts；
+ * - 不做任何代理中转，API Key 只在本机使用。
+ */
+class DeepSeekClient(
+    private val baseUrl: String = DEFAULT_ORIGIN,
+) {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS) // SSE 长连接
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /** GET /models：只校验 Key，不产生费用。 */
+    suspend fun verifyKey(apiKey: String): Unit = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$baseUrl/models")
+            .header("Authorization", "Bearer $apiKey")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw ApiException(response.code, readErrorMessage(response.body?.string().orEmpty()))
+            }
+        }
+    }
+
+    /**
+     * POST /anthropic/v1/messages，逐事件产出 SSE。
+     * 收集器取消时同步取消底层 Call；message_stop 后正常结束。
+     */
+    fun streamMessage(apiKey: String, body: JsonObject): Flow<StreamEvent> = callbackFlow {
+        val request = Request.Builder()
+            .url("$baseUrl/anthropic/v1/messages")
+            .header("x-api-key", apiKey)
+            .header("Content-Type", "application/json")
+            .header("Accept", "text/event-stream")
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+        val call = http.newCall(request)
+        val worker = Thread {
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw ApiException(
+                            response.code,
+                            readErrorMessage(response.body?.string().orEmpty()),
+                        )
+                    }
+                    val contentType = response.header("Content-Type").orEmpty()
+                    if (!contentType.contains("text/event-stream")) {
+                        throw ApiException(
+                            response.code,
+                            "服务端未返回事件流（$contentType）",
+                        )
+                    }
+                    val source = response.body?.source()
+                        ?: throw ApiException(response.code, "响应体为空")
+                    val data = StringBuilder()
+                    while (true) {
+                        val line = source.readUtf8Line() ?: break
+                        if (line.isEmpty()) {
+                            if (data.isNotEmpty()) {
+                                val event = parseEvent(data.toString())
+                                data.setLength(0)
+                                if (event != null) {
+                                    trySend(event)
+                                    if (event.type == "message_stop") break
+                                }
+                            }
+                            continue
+                        }
+                        if (line.startsWith("data:")) {
+                            if (data.isNotEmpty()) data.append('\n')
+                            data.append(line.removePrefix("data:").trimStart())
+                        }
+                    }
+                }
+                close()
+            } catch (error: Throwable) {
+                if (!call.isCanceled()) close(error)
+            }
+        }
+        worker.isDaemon = true
+        worker.name = "deepseek-sse"
+        worker.start()
+        awaitClose { call.cancel() }
+    }
+
+    /** POST /v1/tools/asr：WAV/OGG，单声道 16-bit，≤120s、≤8MiB。 */
+    suspend fun transcribe(apiKey: String, audio: ByteArray): String = withContext(Dispatchers.IO) {
+        val form = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart(
+                "file",
+                "recording.wav",
+                audio.toRequestBody("audio/wav".toMediaType()),
+            )
+            .build()
+        val request = Request.Builder()
+            .url("$baseUrl/v1/tools/asr")
+            .header("Authorization", "Bearer $apiKey")
+            .post(form)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw ApiException(response.code, readErrorMessage(raw))
+            val text = runCatching {
+                Json.parseToJsonElement(raw).jsonObject["text"]?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+            text ?: throw ApiException(response.code, "ASR 响应格式无效")
+        }
+    }
+
+    /** POST /v1/tools/tts：返回裸 PCM（24kHz / 单声道 / 16-bit LE）。 */
+    suspend fun synthesize(
+        apiKey: String,
+        text: String,
+        voiceId: String,
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("text", text)
+            put("voice_id", voiceId)
+            put("format", "pcm")
+            put("filter_markdown", true)
+        }
+        val request = Request.Builder()
+            .url("$baseUrl/v1/tools/tts")
+            .header("Authorization", "Bearer $apiKey")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(JSON))
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw ApiException(
+                    response.code,
+                    readErrorMessage(response.body?.string().orEmpty()),
+                )
+            }
+            response.body?.bytes() ?: throw ApiException(response.code, "TTS 响应体为空")
+        }
+    }
+
+    private fun parseEvent(raw: String): StreamEvent? {
+        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val error = (root["error"] as? JsonObject)
+            ?.stringOrNull("message")
+        if (!error.isNullOrBlank()) throw ApiException(0, error)
+        val type = root.stringOrNull("type") ?: return null
+        return StreamEvent(type, root)
+    }
+
+    private fun readErrorMessage(raw: String): String {
+        val parsed = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+        val message = (parsed?.get("error") as? JsonObject)?.stringOrNull("message")
+        return message?.takeIf { it.isNotBlank() } ?: raw.ifBlank { "请求失败" }
+    }
+
+    companion object {
+        const val DEFAULT_ORIGIN = "https://api.deepseek.com"
+        private val JSON = "application/json; charset=utf-8".toMediaType()
+    }
+}

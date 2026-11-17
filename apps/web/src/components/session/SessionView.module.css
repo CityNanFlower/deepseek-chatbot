@@ -1,0 +1,168 @@
+.view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 内容区不做内卡、不包灰底：与正文页一致的白底，仅结构上包一层 flex 容器 */
+.contentCard {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--dsw-alias-bg-base);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 64px;
+  padding: 12px 20px 8px;
+  box-sizing: border-box;
+  background: transparent;
+}
+
+.titleWrap {
+  min-width: 0;
+  transition: margin-left 0.28s ease;
+}
+
+/* 收起态工具栏（logo+胶囊）右缘 181px，标题让到其右侧并留 16px 间距（不再贴边重叠） */
+.withCollapsedSider {
+  margin-left: 177px;
+}
+
+.titleTab {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 40px;
+  max-width: 480px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 20px;
+  /* 标题 tab 平时融入白底；悬停/点击时才浮出胶囊态 */
+  background: transparent;
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: var(--ds-fs-15);
+  line-height: 22px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--ds-transition-duration) var(--ds-ease-in-out),
+    box-shadow var(--ds-transition-duration) var(--ds-ease-in-out);
+
+  &:hover,
+  &:active {
+    background: var(--dsw-alias-button-elevated-fill);
+    box-shadow:
+      0 1px 2px rgba(16, 24, 40, 0.05),
+      0 0 0 1px rgba(16, 24, 40, 0.03);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--dsw-alias-button-primary-fill);
+  }
+
+  [data-ds-dark-theme] & {
+    &:hover,
+    &:active {
+      background: var(--dsw-alias-bg-layer-3);
+      box-shadow: none;
+    }
+  }
+}
+
+.titleText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.titleInput {
+  box-sizing: border-box;
+  width: 320px;
+  max-width: 100%;
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--dsw-alias-brand-primary);
+  border-radius: 20px;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: var(--ds-fs-15);
+  line-height: 22px;
+  font-weight: 500;
+  outline: none;
+}
+
+.shareButton {
+  flex-shrink: 0;
+}
+
+.inputContainer {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(var(--message-list-max-width) - 64px);
+  max-width: calc(100% - 32px);
+  margin: auto auto 0;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 30%,
+    var(--dsw-alias-bg-base) 30%,
+    var(--dsw-alias-bg-base) 100%
+  );
+}
+
+.caveat {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 28px;
+  padding: 6px 0;
+  overflow: hidden;
+  font-size: var(--ds-fs-11);
+  line-height: 16px;
+  text-align: center;
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.6;
+  user-select: none;
+  transition:
+    max-height 0.24s ease,
+    padding 0.24s ease,
+    opacity 0.18s ease;
+}
+
+.caveatHidden {
+  max-height: 0;
+  padding: 0;
+  opacity: 0;
+}
+
+/* 创作模式：工具条需要完整底色（与移动端一致），正文不能从背后透出 */
+.inputContainerOpaque {
+  background: var(--dsw-alias-bg-base);
+}
+
+@media not all and (min-width: 768px) {
+  .inputContainer {
+    position: relative;
+    bottom: auto;
+    flex-shrink: 0;
+    margin: 0 auto;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

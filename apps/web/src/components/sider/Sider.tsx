@@ -1,0 +1,392 @@
+import clsx from 'clsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { effectiveLocale, useTranslate } from '../../i18n/index.js'
+import {
+  IconBackOutline20,
+  IconCloseOutline16,
+  IconDownloadOutline16,
+  IconEllipsisOutline16,
+  IconPanelLeftOutline16,
+  IconPinOutline16,
+  IconSearchOutline16,
+  IconSelectOutline16,
+  IconUserOutline16,
+  NewChatIcon,
+} from '../base/icons.js'
+import { setSiderCollapsed, useSettings } from '../../services/settings.js'
+import { groupSessions } from '../../services/chat/sessionGroups.js'
+import type { SessionSearchHit } from '../../services/chat/search.js'
+import { describeBackupError, exportSessions } from '../../services/chat/backup.js'
+import {
+  newChat,
+  openMessage,
+  removeSession,
+  setSessionPinned,
+  useChatStore,
+} from '../../services/chat/store.js'
+import type { SessionSummary } from '../../services/chat/types.js'
+import { downloadBlob } from '../../utils/download.js'
+import { Button } from '../base/Button.js'
+import { IconButton } from '../base/IconButton.js'
+import { Modal } from '../base/Modal.js'
+import { showToast } from '../base/toastState.js'
+import { WhaleMark } from '../brand/WhaleMark.js'
+import { openSettings } from '../settings/settingsDialogState.js'
+import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
+import { SessionItem } from './SessionItem.js'
+import { SessionSearchPanel, highlight, hitTime } from './SessionSearchPanel.js'
+import { exitSessionSelect, startSessionSelect, useSessionSelect } from './sessionSelectState.js'
+import {
+  setSessionSearchOpen,
+  setSessionSearchQuery,
+  useSessionSearch,
+} from './sessionSearchState.js'
+import { useSessionSearchHits } from './useSessionSearchHits.js'
+import styles from './Sider.module.css'
+
+/**
+ * 展开的侧边栏：品牌区（logo + 短名 + 搜索/收起）、常驻新对话、按时间分组的会话列表、底部设置。
+ * 桌面端搜索为悬浮窗；移动端点搜索框或输入字符即抽屉原地扩为全屏（同一输入框不重挂载），
+ * 跳转后重开边栏仍全屏显示上次结果；返回收为抽屉内联结果，关键词保留。
+ * 历史右上角「多选」进入批量置顶/导出模式。
+ */
+export const Sider = ({
+  mobile = false,
+  collapsed = false,
+}: {
+  mobile?: boolean
+  /** 桌面收起过渡中仍挂载但被宽度槽裁掉，此时不渲染搜索悬浮窗避免与收起态重复 */
+  collapsed?: boolean
+}) => {
+  const t = useTranslate()
+  const sessions = useChatStore((state) => state.sessions)
+  const activeId = useChatStore((state) => state.activeId)
+  const [now, setNow] = useState(Date.now)
+  const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
+  const [deleting, setDeleting] = useState<SessionSummary | null>(null)
+  const [deletePending, setDeletePending] = useState(false)
+  const searchOpen = useSessionSearch((state) => state.open)
+  const query = useSessionSearch((state) => state.query)
+  const selecting = useSessionSelect((state) => state.selecting)
+  const selected = useSessionSelect((state) => state.selected)
+  const searchAnchorRef = useRef<HTMLSpanElement>(null)
+  const searchPageOpen = mobile && searchOpen && !selecting
+  const locale = effectiveLocale(useSettings((state) => state.locale))
+  const userName = useSettings((state) => state.userName)
+  const avatar = useSettings((state) => state.avatar)
+  const displayName = userName.trim() || t('siderUserFallbackName')
+  const { needle, hits, searching } = useSessionSearchHits(mobile)
+  const showHits = mobile && !selecting && (searchPageOpen || needle !== '')
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const refresh = () => {
+      clearTimeout(timer)
+      const time = Date.now()
+      setNow(time)
+      const midnight = new Date(time).setHours(24, 0, 0, 0)
+      timer = setTimeout(refresh, midnight - time)
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refresh()
+      }
+    }
+    refresh()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
+  const openHit = (hit: SessionSearchHit) => {
+    openMessage(hit.sessionId, hit.messageId)
+    closeMobileSider()
+  }
+
+  const allSelected = sessions.length > 0 && selected.length === sessions.length
+  const pinSelected = () => {
+    for (const id of selected) {
+      setSessionPinned(id, true)
+    }
+    showToast({ key: 'sessionsPinned', params: { count: selected.length } })
+    exitSessionSelect()
+  }
+  const exportSelected = async () => {
+    try {
+      const { name, blob } = await exportSessions(selected)
+      downloadBlob(name, blob)
+      exitSessionSelect()
+    } catch (error) {
+      showToast({ key: 'historyExportFailed', params: { message: describeBackupError(error) } })
+    }
+  }
+
+  return (
+    <div className={clsx(styles.sider, mobile && styles.mobile)}>
+      {mobile ? null : (
+        <div className={styles.top}>
+          <button type="button" className={styles.brand} title={t('newChat')} onClick={newChat}>
+            <WhaleMark size={28} still />
+            <span className={styles.appName}>{t('appNameShort')}</span>
+          </button>
+          <span ref={searchAnchorRef} className={styles.searchAnchor}>
+            <IconButton
+              tone="primary"
+              className={clsx(searchOpen && styles.tabActive)}
+              icon={<IconSearchOutline16 />}
+              tooltip={t('searchConversations')}
+              tooltipPlacement="bottom"
+              onClick={() => setSessionSearchOpen(!searchOpen)}
+            />
+          </span>
+          <IconButton
+            tone="primary"
+            icon={<IconPanelLeftOutline16 />}
+            tooltip={t('collapseSiderbarButton')}
+            tooltipPlacement="bottom"
+            onClick={() => setSiderCollapsed(true)}
+          />
+        </div>
+      )}
+      {mobile ? (
+        <div className={styles.searchHeader}>
+          <div className={styles.searchBox}>
+            {/* 半屏放大镜与全屏返回键共用同一槽位，切换全屏时输入框水平位置不变 */}
+            {searchPageOpen ? (
+              <IconButton
+                size="xs"
+                tone="primary"
+                className={styles.searchSlot}
+                icon={<IconBackOutline20 />}
+                aria-label={t('back')}
+                onClick={() => setSessionSearchOpen(false)}
+              />
+            ) : (
+              <span className={clsx(styles.searchIcon, styles.searchSlot)}>
+                <IconSearchOutline16 />
+              </span>
+            )}
+            <input
+              className={styles.searchInput}
+              value={query}
+              placeholder={t('searchConversations')}
+              aria-label={t('searchConversations')}
+              onFocus={() => setSessionSearchOpen(true)}
+              onChange={(event) => {
+                const value = event.target.value
+                setSessionSearchQuery(value)
+                if (value !== '') {
+                  setSessionSearchOpen(true)
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  if (searchPageOpen) {
+                    setSessionSearchOpen(false)
+                  } else {
+                    setSessionSearchQuery('')
+                  }
+                }
+              }}
+            />
+            {query === '' ? null : (
+              <button
+                type="button"
+                className={styles.searchClear}
+                aria-label={t('close')}
+                onClick={() => setSessionSearchQuery('')}
+              >
+                <IconCloseOutline16 />
+              </button>
+            )}
+          </div>
+        </div>
+      ) : null}
+      {showHits ? null : (
+        <button
+          type="button"
+          className={styles.newChat}
+          onClick={() => {
+            newChat()
+            closeMobileSider()
+          }}
+        >
+          <span className={styles.newChatIcon}>
+            <NewChatIcon />
+          </span>
+          {t('newChat')}
+        </button>
+      )}
+      {selecting ? (
+        <div className={styles.selectBar}>
+          <span className={styles.selectCount}>
+            {t('selectedCount', { count: selected.length })}
+          </span>
+          <IconButton
+            icon={<IconSelectOutline16 />}
+            tooltip={allSelected ? t('deselectAll') : t('selectAll')}
+            onClick={() =>
+              useSessionSelect.setState({ selected: allSelected ? [] : sessions.map((s) => s.id) })
+            }
+          />
+          <IconButton
+            icon={<IconPinOutline16 />}
+            tooltip={t('sessionItemMenuPinOption')}
+            disabled={selected.length === 0}
+            onClick={pinSelected}
+          />
+          <IconButton
+            icon={<IconDownloadOutline16 />}
+            tooltip={t('exportSelected')}
+            disabled={selected.length === 0}
+            onClick={() => void exportSelected()}
+          />
+          <IconButton
+            icon={<IconCloseOutline16 />}
+            tooltip={t('exitSelect')}
+            onClick={exitSessionSelect}
+          />
+        </div>
+      ) : null}
+      <div className={styles.listWrap}>
+        <div className={styles.list}>
+          {showHits ? (
+            searching ? (
+              <div className={styles.searchStatus}>{t('searchConversationsSearching')}</div>
+            ) : needle === '' ? null : hits.length === 0 ? (
+              <div className={styles.searchStatus}>{t('searchConversationsEmpty')}</div>
+            ) : (
+              hits.map((hit) => (
+                <button
+                  key={hit.messageId}
+                  type="button"
+                  className={styles.searchHit}
+                  onClick={() => openHit(hit)}
+                >
+                  {hit.role === 'user' ? (
+                    <span className={styles.searchHitAvatar}>
+                      <IconUserOutline16 />
+                    </span>
+                  ) : null}
+                  <span className={styles.searchHitBody}>
+                    <span className={styles.searchHitTitle}>
+                      {hit.sessionTitle || t('untitledChat')}
+                    </span>
+                    <span className={styles.searchHitSnippet}>
+                      {highlight(hit.snippet, needle)}
+                    </span>
+                  </span>
+                  <span className={styles.searchHitTime}>
+                    {hitTime(hit.createdAt, locale, t('sessionHistoryTimelineLabelYesterday'))}
+                  </span>
+                </button>
+              ))
+            )
+          ) : (
+            groups.map((group, index) => (
+              <div key={group.key} className={styles.section}>
+                <div className={styles.sectionHeader}>
+                  {group.label}
+                  {index === 0 && !selecting ? (
+                    <IconButton
+                      icon={<IconSelectOutline16 />}
+                      tooltip={t('multiSelect')}
+                      onClick={() => startSessionSelect()}
+                    />
+                  ) : null}
+                </div>
+                {group.sessions.map((session) => (
+                  <SessionItem
+                    key={session.id}
+                    session={session}
+                    active={session.id === activeId}
+                    onDelete={() => setDeleting(session)}
+                  />
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+      {searchPageOpen ? null : (
+        <div className={styles.bottom}>
+          <button
+            type="button"
+            className={styles.userTab}
+            aria-label={t('settings')}
+            onClick={() => openSettings('account')}
+          >
+            <span className={styles.userAvatar}>
+              {avatar ? (
+                <img className={styles.userAvatarImage} src={avatar} alt="" />
+              ) : (
+                displayName.charAt(0).toUpperCase()
+              )}
+            </span>
+            <span className={styles.userName}>{displayName}</span>
+            <span className={styles.userMore}>
+              <IconEllipsisOutline16 />
+            </span>
+          </button>
+        </div>
+      )}
+      {mobile || collapsed ? null : <SessionSearchPanel anchorRef={searchAnchorRef} />}
+      <Modal
+        open={deleting !== null}
+        title={t('deleteSessionModalContentTitle')}
+        onClose={() => {
+          if (!deletePending) {
+            setDeleting(null)
+          }
+        }}
+        footer={
+          <>
+            <Button variant="outlined" disabled={deletePending} onClick={() => setDeleting(null)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deletePending}
+              onClick={async () => {
+                if (!deleting) {
+                  return
+                }
+                setDeletePending(true)
+                try {
+                  if (await removeSession(deleting.id)) {
+                    setDeleting(null)
+                  } else {
+                    showToast({ key: 'sessionDeleteFailed', type: 'error' })
+                  }
+                } finally {
+                  setDeletePending(false)
+                }
+              }}
+            >
+              {t('delete')}
+            </Button>
+          </>
+        }
+      >
+        {t('deleteSessionWithFilesDescription')}
+      </Modal>
+    </div>
+  )
+}
+
+/** 移动端推挤式边栏：常驻挂载，开合由 transform 过渡，主页面被顶到右侧；全屏搜索时抽屉原地铺满视口。 */
+export const MobileSider = () => {
+  const open = useMobileSider((state) => state.open)
+  const searchOpen = useSessionSearch((state) => state.open)
+  const selecting = useSessionSelect((state) => state.selecting)
+  const full = open && searchOpen && !selecting
+  return (
+    <div className={clsx(styles.drawer, open && styles.drawerOpen, full && styles.drawerSearch)}>
+      <Sider mobile />
+    </div>
+  )
+}
