@@ -37,7 +37,7 @@ pnpm build
 
 ```sh
 cd apps/android
-export JAVA_HOME="D:/deepseek-chatbot/.tools/jdk21/jdk-21.0.13+9"   # 本机临时工具链，已 gitignore
+export JAVA_HOME=/path/to/jdk-21            # JDK 21；JDK 25 会在 Kotlin 脚本编译阶段失败
 ./gradlew :shared:test :app:assembleDebug
 ```
 

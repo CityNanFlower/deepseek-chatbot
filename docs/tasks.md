@@ -92,7 +92,7 @@
 
 ## 2026-11-17 单仓迁移 + Android 原生 M0/M1 `doing`
 
-仓库已迁至 `D:/deepseek-chatbot`（Web + Android + contracts + docs），旧仓库 `D:/Qoder_data/workspaces/deepseek chatbot/chat-demo` 保留为历史归档（最后提交 `6325648`）。
+仓库已迁至单仓 `deepseek-chatbot`（Web + Android + contracts + docs）；旧 Web 仓库保留为本地历史归档（最后提交 `6325648`）。
 
 - [x] 单仓结构、MIT/第三方/安全文档、Pages workflow、AGENTS 约束
 - [x] Android Gradle/Compose 骨架、权限、FileProvider、Keystore API Key

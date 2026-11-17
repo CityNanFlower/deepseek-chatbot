@@ -1,13 +1,13 @@
-# Native Android 应用工程方案（研究稿，待拍板）
+# Native Android 应用工程方案（2026-11-17 已拍板）
 
 日期：2026-11-17
-目标：做一个**真正的原生 Android 应用**，优先保证语音通话/震动/长会话/导入导出的质量与流畅，而不是 WebView 套壳。本文只做技术研究与方案，**关键选项需用户拍板后开工**。
+目标：做一个**真正的原生 Android 应用**，优先保证语音通话/震动/长会话/导入导出的质量与流畅，而不是 WebView 套壳。本文是实施方案；关键选项已于 2026-11-17 拍板（Kotlin Compose、Portable v3、官方 chat-demo/DSH 导入目标、本地+加密链接分享）。
 
 ---
 
 ## 0. 结论摘要
 
-1. **推荐技术栈：Kotlin + Jetpack Compose（Compose Multiplatform 结构）**，复用 `D:/whale`（鲸鱼）的工程骨架、Android 平台层经验与工具链；不采用 Flutter/RN/WebView 套壳。
+1. **推荐技术栈：Kotlin + Jetpack Compose（Compose Multiplatform 结构）**，参考鲸鱼工程的架构、Android 平台层经验与工具链；不采用 Flutter/RN/WebView 套壳。该参考工程为 AGPL，**不复制其源码**。
 2. **跨端归档以「官方 chat-demo v3」为唯一交换格式**：manifest 必须是 `export_format_version: 3`；我们自己的扩展字段放进 `x_deepseek_chatbot` 对象（官方导入器会忽略）。当前 Web 导出是 v4，**会被官方 chat-demo 拒绝**，需要同步改成 v3+扩展。
 3. **官方消费端（App/网页）目前只有导出、没有导入**：官方弹窗明确写「可导出历史记录到其他 App 使用」。所以「我们导出的会话直接导入 DeepSeek 官方 App/网页」在官方未开放导入入口前**无法实现**；可保证的是：
    - 官方导出 ZIP → 我们的 Web/App（双向都支持）；
@@ -17,7 +17,7 @@
    - 默认：系统分享面板（分享图 / Markdown / 单会话 ZIP），零后端、离线可用；
    - 可选：Cloudflare Worker + R2 存 AES-256-GCM 密文，密钥只在 URL `#fragment`，支持 7/30/永久 TTL 与 deleteToken 撤销，静态查看器解密回放。
    - 不建议「密文全塞 URL」的自包含链接（长会话 URL 会爆炸、无法撤销）。
-5. 本机已具备 Android 原生开发条件：Android Studio + JBR、Android SDK 36、Pixel_8 模拟器、Flutter（备选）；需要一台真机做语音回声/震动验收。
+5. 本机已具备 Android 原生开发条件：Android Studio、Android SDK 36、Pixel_8 模拟器、Flutter（备选）；需要一台真机做语音回声/震动验收。
 
 ---
 
@@ -25,15 +25,15 @@
 
 ### 1.1 已安装工具
 
-| 工具           | 状态                                                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Android Studio | `D:/Android Studio/Android Studio`（JBR 25，可跑 Gradle）                                                                                                    |
-| Android SDK    | `D:/Android/Sdk`，platforms 33–37、build-tools 34–36                                                                                                         |
-| 模拟器         | `Pixel_8` AVD 可用；当前无真机连接                                                                                                                           |
-| Gradle 缓存    | `D:/AndroidData/gradle`（含 compose-jb、caches）                                                                                                             |
-| Flutter        | `D:/Dev/flutter` 3.47.5（备选，不推荐主路线）                                                                                                                |
-| Node/pnpm      | v22 / 12（Web 端继续维护）                                                                                                                                   |
-| 鲸鱼工程       | `D:/whale`：Kotlin 2.3.21 + AGP 8.13 + Compose Multiplatform 1.11.1；app/shared/desktopApp 三模块；有 release keystore、SAF/Keystore/语音/备份/更新/自检工具 |
+| 工具           | 状态                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| Android Studio | IDE 可用；命令行构建需 JDK 21（IDE 自带 JBR 25 不适用于 Kotlin 脚本编译）                          |
+| Android SDK    | SDK 36 已安装（platforms/build-tools 齐全即可）                                                    |
+| 模拟器         | Pixel_8 AVD 可用；语音回声/震动验收需要真机                                                        |
+| Gradle 缓存    | 指向本机 Gradle 用户目录（含 caches）                                                              |
+| Flutter        | 3.47.5（备选，不推荐主路线）                                                                      |
+| Node/pnpm      | Node 22 / pnpm 12（Web 端继续维护）                                                               |
+| 鲸鱼工程       | Kotlin 2.3.21 + AGP 8.13 + Compose Multiplatform 1.11.1；app/shared/desktopApp 三模块；AGPL 参考工程，不复制源码 |
 
 > 注意：Flutter 的 Android 许可尚未全部接受（`flutter doctor` 提示），若选 Flutter 需先 `flutter doctor --android-licenses`。Kotlin 路线不依赖 Flutter。
 

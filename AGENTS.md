@@ -25,7 +25,7 @@ docs           设计/API/决策/任务/原生方案
 4. v4-pro 无视觉；web tools 仅 flash；带 tools 时 `reasoning_content`/`signature`/`latest_reminder` 原样回传。
 5. 超上下文是 400：预检 + 压缩 + 降级，不静默截断。
 6. Web 不新增语音通话入口；Android 语音通话为实时连续聆听 + 说话打断，默认关闭深度思考。
-7. 不复制 `D:/whale` 的 AGPL 源码；只可参考架构/模式，新代码保持 MIT（若引入必须登记并整体 AGPL）。
+7. 不复制参考工程「鲸鱼」的 AGPL 源码；只可参考架构/模式，新代码保持 MIT（若引入必须登记并整体 AGPL）。
 8. 开源隔离：不得提交真实 key、个人路径、用户名、聊天内容、私有 handover、`local.properties`、keystore。
 
 ## 工作流
