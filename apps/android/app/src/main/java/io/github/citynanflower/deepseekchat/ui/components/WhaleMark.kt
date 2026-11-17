@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.citynanflower.deepseekchat.R
+import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 
 /**
@@ -38,19 +39,19 @@ import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 @Composable
 fun WhaleMark(
     modifier: Modifier = Modifier,
-    size: Dp = 56.dp,
+    size: Dp = DsTokens.whaleSize.dp,
     still: Boolean = false,
     tint: Color? = null,
 ) {
     val colors = LocalDeepSeekColors.current
-    val color = tint ?: colors.brand
+    val color = tint ?: colors.whale
     var wagKey by remember { mutableIntStateOf(0) }
     val wag = remember { Animatable(0f) }
     LaunchedEffect(wagKey) {
         if (wagKey == 0) return@LaunchedEffect
-        wag.animateTo(-9f, androidx.compose.animation.core.tween(210))
-        wag.animateTo(7f, androidx.compose.animation.core.tween(210))
-        wag.animateTo(0f, androidx.compose.animation.core.tween(280))
+        wag.animateTo(DsTokens.whaleWagDeg1, androidx.compose.animation.core.tween((DsTokens.whaleWagMs * 0.3f).toInt()))
+        wag.animateTo(DsTokens.whaleWagDeg2, androidx.compose.animation.core.tween((DsTokens.whaleWagMs * 0.3f).toInt()))
+        wag.animateTo(0f, androidx.compose.animation.core.tween((DsTokens.whaleWagMs * 0.4f).toInt()))
     }
     val bob = if (still) {
         0f
@@ -61,10 +62,10 @@ fun WhaleMark(
             targetValue = 0f,
             animationSpec = infiniteRepeatable(
                 animation = keyframes {
-                    durationMillis = 3400
+                    durationMillis = DsTokens.whaleBobMs
                     0f at 0 using LinearEasing
-                    -1f at 1700 using FastOutSlowInEasing
-                    0f at 3400 using FastOutSlowInEasing
+                    -1f at DsTokens.whaleBobMs / 2 using FastOutSlowInEasing
+                    0f at DsTokens.whaleBobMs using FastOutSlowInEasing
                 }
             ),
             label = "whale-offset",

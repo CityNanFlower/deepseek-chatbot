@@ -39,6 +39,7 @@ import io.github.citynanflower.deepseekchat.local.LocalMessage
 import io.github.citynanflower.deepseekchat.local.LocalSession
 import io.github.citynanflower.deepseekchat.local.visibleMessages
 import io.github.citynanflower.deepseekchat.ui.ChatUiState
+import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.DraftAttachment
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.components.AttachPanel
@@ -99,7 +100,7 @@ fun WelcomeScreen(
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            WhaleMark(size = 44.dp)
+            WhaleMark(size = DsTokens.whaleSizeMobile.dp)
             Spacer(Modifier.height(12.dp))
             Text(
                 text = greeting,
