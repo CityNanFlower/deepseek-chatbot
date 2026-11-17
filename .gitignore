@@ -32,6 +32,10 @@ coverage/
 # 本地工具链（JDK 等，不入库）
 .tools/
 
+# Python 工具脚本缓存
+__pycache__/
+*.pyc
+
 # Android 冒烟测试产物
 apps/android/smoke-*.png
 apps/android/ui*.xml
