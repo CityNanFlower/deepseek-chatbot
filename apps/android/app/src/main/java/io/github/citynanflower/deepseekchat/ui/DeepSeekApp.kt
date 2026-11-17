@@ -114,7 +114,6 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
     var helpOpen by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
     var mobileSearchOpen by remember { mutableStateOf(false) }
-    var userMenuOpen by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<LocalSession?>(null) }
     var deleteTarget by remember { mutableStateOf<LocalSession?>(null) }
     var presetOpen by remember { mutableStateOf(false) }
@@ -161,6 +160,11 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
         keyboard?.hide()
     }
 
+    if (helpOpen) {
+        BackHandler { helpOpen = false }
+        HelpScreen(onClose = { helpOpen = false })
+        return
+    }
     if (settingsOpen) {
         BackHandler { settingsOpen = false }
         SettingsScreen(
@@ -169,13 +173,9 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
             onClose = { settingsOpen = false },
             onExport = { exportAllLauncher.launch("deepseek_chatbot_${timestamp()}.zip") },
             onImport = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+            onHelp = { helpOpen = true },
             initialPage = settingsInitialPage,
         )
-        return
-    }
-    if (helpOpen) {
-        BackHandler { helpOpen = false }
-        HelpScreen(onClose = { helpOpen = false })
         return
     }
 
@@ -365,31 +365,15 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                     exportTarget = it
                     exportOneLauncher.launch("deepseek_chatbot_${it.id.take(8)}.zip")
                 },
-                onUserMenu = {
+                onUserClick = {
                     mobileSearchOpen = false
-                    userMenuOpen = true
+                    settingsInitialPage = SettingsPage.Root
+                    settingsOpen = true
                 },
             )
         }
     }
 
-    if (userMenuOpen) {
-        ModalBottomSheet(onDismissRequest = { userMenuOpen = false }) {
-            UserMenuSheet(
-                userName = state.settings.userName.ifBlank { "用户" },
-                avatarPath = state.settings.avatarPath,
-                onSettings = {
-                    userMenuOpen = false
-                    settingsInitialPage = SettingsPage.Root
-                    settingsOpen = true
-                },
-                onHelp = {
-                    userMenuOpen = false
-                    helpOpen = true
-                },
-            )
-        }
-    }
     if (presetOpen) {
         ModalBottomSheet(onDismissRequest = { presetOpen = false }) {
             Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
@@ -498,27 +482,6 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun UserMenuSheet(
-    userName: String,
-    avatarPath: String?,
-    onSettings: () -> Unit,
-    onHelp: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DSAvatar(avatarPath, userName, size = 40.dp)
-            Spacer(Modifier.width(12.dp))
-            Text(userName, style = MaterialTheme.typography.titleMedium)
-        }
-        AttachRow(DsIcons.settings, "系统设置", onSettings)
-        AttachRow(DsIcons.info, "帮助与反馈", onHelp)
     }
 }
 

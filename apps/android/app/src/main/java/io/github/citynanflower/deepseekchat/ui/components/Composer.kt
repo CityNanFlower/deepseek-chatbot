@@ -424,6 +424,7 @@ private fun SendStopButton(stop: Boolean, enabled: Boolean, onClick: () -> Unit)
 @Composable
 private fun AttachmentTile(item: DraftAttachment, onRemove: (String) -> Unit) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     val context = LocalContext.current
     Box(
         Modifier
@@ -453,7 +454,7 @@ private fun AttachmentTile(item: DraftAttachment, onRemove: (String) -> Unit) {
                 )
                 Text(
                     item.file.name,
-                    fontSize = 10.sp,
+                    fontSize = 10.sp * scale,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -469,7 +470,8 @@ private fun AttachmentTile(item: DraftAttachment, onRemove: (String) -> Unit) {
             ) {
                 Text(
                     item.error,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp * scale,
+                    lineHeight = 14.sp * scale,
                     color = Color.White,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(4.dp),
@@ -525,7 +527,7 @@ private fun CreateToolbar(
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("温度", fontSize = 11.sp, color = colors.textSecondary)
+            Text("温度", fontSize = 12.sp * LocalFontScale.current, color = colors.textSecondary)
             Slider(
                 value = temperature.toFloat(),
                 onValueChange = { onTemperature(it.toDouble()) },
@@ -538,8 +540,8 @@ private fun CreateToolbar(
             )
             Text(
                 String.format("%.2f", temperature),
-                fontSize = 11.sp,
-                color = colors.textPrimary,
+                fontSize = 12.sp * LocalFontScale.current,
+                color = colors.textSecondary,
             )
         }
     }
@@ -557,11 +559,11 @@ private fun ToolChip(label: String, value: String, onClick: () -> Unit) {
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = 11.sp, color = colors.textTertiary)
+        Text(label, fontSize = 12.sp * LocalFontScale.current, color = colors.textTertiary)
         Spacer(Modifier.width(6.dp))
         Text(
             value,
-            fontSize = 13.sp,
+            fontSize = 13.sp * LocalFontScale.current,
             color = colors.textPrimary,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -603,10 +605,11 @@ private fun ContextCard(title: String, value: String, modifier: Modifier = Modif
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Text(title, fontSize = 11.sp, color = colors.textTertiary)
+        Text(title, fontSize = 11.sp * LocalFontScale.current, lineHeight = 17.sp * LocalFontScale.current, color = colors.textTertiary)
         Text(
             value,
-            fontSize = 13.sp,
+            fontSize = 11.sp * LocalFontScale.current,
+            lineHeight = 17.sp * LocalFontScale.current,
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -660,6 +663,6 @@ private fun AttachEntry(
             modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.height(6.dp))
-        Text(label, fontSize = 12.sp, color = colors.textSecondary)
+        Text(label, fontSize = 14.sp * LocalFontScale.current, color = colors.textSecondary)
     }
 }

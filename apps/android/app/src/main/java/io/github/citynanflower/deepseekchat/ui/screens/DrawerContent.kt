@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,7 +48,9 @@ import io.github.citynanflower.deepseekchat.local.LocalMessage
 import io.github.citynanflower.deepseekchat.local.LocalSession
 import io.github.citynanflower.deepseekchat.local.visibleMessages
 import io.github.citynanflower.deepseekchat.ui.ChatUiState
+import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
+import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import io.github.citynanflower.deepseekchat.ui.components.DSAvatar
 import io.github.citynanflower.deepseekchat.ui.components.DsIcons
 import io.github.citynanflower.deepseekchat.ui.components.NewChatButton
@@ -73,10 +76,11 @@ fun DrawerContent(
     onPin: (LocalSession) -> Unit,
     onDelete: (LocalSession) -> Unit,
     onExport: (LocalSession) -> Unit,
-    onUserMenu: () -> Unit,
+    onUserClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     var query by remember { mutableStateOf("") }
@@ -179,7 +183,7 @@ fun DrawerContent(
                     },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 16.sp,
+                        fontSize = (DsTokens.fs16 * scale).sp,
                         color = colors.textPrimary,
                     ),
                     cursorBrush = SolidColor(colors.brand),
@@ -191,7 +195,7 @@ fun DrawerContent(
                             if (query.isEmpty()) {
                                 Text(
                                     "搜索对话内容",
-                                    fontSize = 16.sp,
+                                    fontSize = (DsTokens.fs16 * scale).sp,
                                     color = colors.textTertiary,
                                 )
                             }
@@ -268,16 +272,19 @@ fun DrawerContent(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     hit.session.title.ifBlank { "新对话" },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textTertiary,
+                                    fontSize = (DsTokens.fs14 * scale).sp,
+                                    lineHeight = (22 * scale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     hit.snippet,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textPrimary,
+                                    fontSize = (DsTokens.fs13 * scale).sp,
+                                    lineHeight = (20 * scale).sp,
+                                    color = colors.textTertiary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -301,7 +308,8 @@ fun DrawerContent(
                     item(key = "label-$label") {
                         Text(
                             label,
-                            fontSize = 14.sp,
+                            fontSize = (DsTokens.fs14 * scale).sp,
+                            lineHeight = (18 * scale).sp,
                             color = colors.textTertiary,
                             modifier = Modifier.padding(start = 10.dp, top = 16.dp, bottom = 3.dp),
                         )
@@ -323,7 +331,7 @@ fun DrawerContent(
                 Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp)
-                    .clickable(onClick = onUserMenu)
+                    .clickable(onClick = onUserClick)
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -335,8 +343,8 @@ fun DrawerContent(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     state.settings.userName.ifBlank { "用户" },
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
+                    fontSize = (DsTokens.fs16 * scale).sp,
+                    lineHeight = (22 * scale).sp,
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -364,6 +372,7 @@ private fun SessionRow(
     onExport: () -> Unit,
 ) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -379,8 +388,8 @@ private fun SessionRow(
         ) {
             Text(
                 text = session.title.ifBlank { "新对话" },
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
+                fontSize = (DsTokens.sessionItemFsMobile * scale).sp,
+                lineHeight = (DsTokens.sessionItemTitleLineHeight * scale).sp,
                 color = if (selected) colors.sidebarItemActiveText else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -406,22 +415,22 @@ private fun SessionRow(
             shadowElevation = 12.dp,
         ) {
             DropdownMenuItem(
-                text = { Text("重命名", fontSize = 14.sp) },
+                text = { Text("重命名", fontSize = (DsTokens.fs14 * scale).sp) },
                 leadingIcon = { Icon(DsIcons.edit, null, Modifier.size(16.dp)) },
                 onClick = { menuOpen = false; onRename() },
             )
             DropdownMenuItem(
-                text = { Text(if (session.pinned) "取消置顶" else "置顶", fontSize = 14.sp) },
+                text = { Text(if (session.pinned) "取消置顶" else "置顶", fontSize = (DsTokens.fs14 * scale).sp) },
                 leadingIcon = { Icon(DsIcons.pin, null, Modifier.size(16.dp)) },
                 onClick = { menuOpen = false; onPin() },
             )
             DropdownMenuItem(
-                text = { Text("导出", fontSize = 14.sp) },
+                text = { Text("导出", fontSize = (DsTokens.fs14 * scale).sp) },
                 leadingIcon = { Icon(DsIcons.download, null, Modifier.size(16.dp)) },
                 onClick = { menuOpen = false; onExport() },
             )
             DropdownMenuItem(
-                text = { Text("删除", fontSize = 14.sp, color = colors.danger) },
+                text = { Text("删除", fontSize = (DsTokens.fs14 * scale).sp, color = colors.danger) },
                 leadingIcon = { Icon(DsIcons.trash, null, Modifier.size(16.dp), tint = colors.danger) },
                 onClick = { menuOpen = false; onDelete() },
             )

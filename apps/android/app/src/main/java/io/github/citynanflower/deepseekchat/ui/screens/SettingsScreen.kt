@@ -56,7 +56,9 @@ import io.github.citynanflower.deepseekchat.context.analyzeSessionContext
 import io.github.citynanflower.deepseekchat.local.LocalPreset
 import io.github.citynanflower.deepseekchat.ui.ChatViewModel
 import io.github.citynanflower.deepseekchat.ui.ChatUiState
+import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
+import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import io.github.citynanflower.deepseekchat.ui.components.DSAvatar
 import io.github.citynanflower.deepseekchat.ui.components.DSCard
 import io.github.citynanflower.deepseekchat.ui.components.DSDivider
@@ -66,6 +68,8 @@ import io.github.citynanflower.deepseekchat.ui.components.DSSectionLabel
 import io.github.citynanflower.deepseekchat.ui.components.SoftChip
 import io.github.citynanflower.deepseekchat.ui.components.DSSwitch
 import io.github.citynanflower.deepseekchat.ui.components.DsIcons
+import io.github.citynanflower.deepseekchat.ui.components.DsCaptionTextStyle
+import io.github.citynanflower.deepseekchat.ui.components.DsRowTextStyle
 
 enum class SettingsPage { Root, Account, Data, FontSize, Personalize, Context, About, Presets }
 
@@ -76,6 +80,7 @@ fun SettingsScreen(
     onClose: () -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onHelp: () -> Unit,
     initialPage: SettingsPage = SettingsPage.Root,
 ) {
     var page by remember { mutableStateOf(initialPage) }
@@ -87,7 +92,7 @@ fun SettingsScreen(
     ) {
         SettingsHeader(
             title = when (page) {
-                SettingsPage.Root -> "系统设置"
+                SettingsPage.Root -> "设置"
                 SettingsPage.Account -> "账号管理"
                 SettingsPage.Data -> "数据管理"
                 SettingsPage.FontSize -> "字体大小"
@@ -112,6 +117,7 @@ fun SettingsScreen(
                     state,
                     vm,
                     onOpen = { page = it },
+                    onHelp = onHelp,
                 )
                 SettingsPage.Account -> AccountPage(state, vm)
                 SettingsPage.Data -> DataPage(state, vm, onExport, onImport)
@@ -129,6 +135,7 @@ fun SettingsScreen(
 @Composable
 private fun SettingsHeader(title: String, onBack: () -> Unit) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -147,7 +154,8 @@ private fun SettingsHeader(title: String, onBack: () -> Unit) {
         )
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = (DsTokens.fs14 * scale).sp,
+            lineHeight = (22 * scale).sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.textPrimary,
             modifier = Modifier.weight(1f).padding(start = 6.dp),
@@ -160,6 +168,7 @@ private fun SettingsRoot(
     state: ChatUiState,
     vm: ChatViewModel,
     onOpen: (SettingsPage) -> Unit,
+    onHelp: () -> Unit,
 ) {
     var sheet by remember { mutableStateOf<String?>(null) }
     val colors = LocalDeepSeekColors.current
@@ -192,10 +201,10 @@ private fun SettingsRoot(
             Icon(DsIcons.vibrate, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("震动反馈", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                Text("震动反馈", style = DsRowTextStyle(), color = colors.textPrimary)
                 Text(
                     "操作与提示时轻微振动",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = DsCaptionTextStyle(),
                     color = colors.textTertiary,
                 )
             }
@@ -217,7 +226,7 @@ private fun SettingsRoot(
         ) {
             Icon(DsIcons.playMedia, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(12.dp))
-            Text("自动朗读", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            Text("自动朗读", style = DsRowTextStyle(), color = colors.textPrimary, modifier = Modifier.weight(1f))
             DSSwitch(on = state.settings.autoReadAloud, onChange = vm::setAutoReadAloud)
         }
     }
@@ -230,6 +239,8 @@ private fun SettingsRoot(
     DSSectionLabel("关于")
     DSCard {
         NavRow(DsIcons.info, "关于应用") { onOpen(SettingsPage.About) }
+        DSDivider()
+        NavRow(DsIcons.book, "帮助与反馈") { onHelp() }
     }
 
     when (sheet) {
@@ -281,20 +292,20 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
             DSAvatar(state.settings.avatarPath, state.settings.userName.ifBlank { "用户" }, size = 52.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("头像", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                Text("点击更换；仅保存在本机", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                Text("头像", style = DsRowTextStyle(), color = colors.textPrimary)
+                Text("点击更换；仅保存在本机", style = DsCaptionTextStyle(), color = colors.textTertiary)
             }
             Icon(DsIcons.chevronRight, contentDescription = null, tint = colors.textTertiary)
         }
         DSDivider(inset = 0.dp)
         Column(Modifier.padding(16.dp)) {
-            Text("用户名", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+            Text("用户名", style = DsRowTextStyle(), color = colors.textPrimary)
             Spacer(Modifier.height(8.dp))
             BasicTextField(
                 value = userName,
                 onValueChange = { userName = it },
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                textStyle = DsRowTextStyle().copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.brand),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,7 +315,7 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
                 decorationBox = { inner ->
                     Box {
                         if (userName.isEmpty()) {
-                            Text("输入用户名", style = MaterialTheme.typography.bodyMedium, color = colors.textTertiary)
+                            Text("输入用户名", style = DsRowTextStyle(), color = colors.textTertiary)
                         }
                         inner()
                     }
@@ -319,11 +330,11 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
     Spacer(Modifier.height(12.dp))
     DSCard {
         Column(Modifier.padding(16.dp)) {
-            Text("API Key", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+            Text("API Key", style = DsRowTextStyle(), color = colors.textPrimary)
             Spacer(Modifier.height(4.dp))
             Text(
                 if (state.settings.hasApiKey) "已保存（Keystore 加密，仅本机）" else "未填写",
-                style = MaterialTheme.typography.labelSmall,
+                style = DsCaptionTextStyle(),
                 color = colors.textTertiary,
             )
             Spacer(Modifier.height(8.dp))
@@ -332,7 +343,7 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
                 onValueChange = { apiKey = it },
                 singleLine = true,
                 visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                textStyle = DsRowTextStyle().copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.brand),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -342,7 +353,7 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
                 decorationBox = { inner ->
                     Box {
                         if (apiKey.isEmpty()) {
-                            Text("输入新的 API Key", style = MaterialTheme.typography.bodyMedium, color = colors.textTertiary)
+                            Text("输入新的 API Key", style = DsRowTextStyle(), color = colors.textTertiary)
                         }
                         inner()
                     }
@@ -365,7 +376,7 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
     DSCard {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("余额", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                Text("余额", style = DsRowTextStyle(), color = colors.textPrimary)
                 val balance = state.balance
                 Text(
                     when {
@@ -377,7 +388,7 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
                         }
                         else -> "填入 API Key 后可查询余额"
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = DsCaptionTextStyle(),
                     color = if (balance.error != null) colors.danger else colors.textTertiary,
                 )
             }
@@ -391,7 +402,7 @@ private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
     Spacer(Modifier.height(10.dp))
     Text(
         "DeepSeek 未对第三方开放账号资料接口，昵称与头像无法同步官方账号，仅保存在本机。",
-        style = MaterialTheme.typography.labelSmall,
+        style = DsCaptionTextStyle(),
         color = colors.textTertiary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -416,7 +427,7 @@ private fun DataPage(
     Spacer(Modifier.height(10.dp))
     Text(
         "导入会覆盖全部本地对话和附件；导出为 Portable v3 ZIP，不含 API Key。",
-        style = MaterialTheme.typography.labelSmall,
+        style = DsCaptionTextStyle(),
         color = LocalDeepSeekColors.current.textTertiary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -485,13 +496,13 @@ private fun FontSizePage(state: ChatUiState, vm: ChatViewModel) {
             steps = scales.size - 2,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("小", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-            Text("标准", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-            Text("大", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+            Text("小", style = DsCaptionTextStyle(), color = colors.textTertiary)
+            Text("标准", style = DsCaptionTextStyle(), color = colors.textTertiary)
+            Text("大", style = DsCaptionTextStyle(), color = colors.textTertiary)
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("跟随系统", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            Text("跟随系统", style = DsRowTextStyle(), color = colors.textPrimary, modifier = Modifier.weight(1f))
             DSSwitch(on = state.settings.fontSizeFollowSystem, onChange = vm::setFontSizeFollowSystem)
         }
     }
@@ -523,7 +534,7 @@ private fun PersonalizePage(state: ChatUiState, vm: ChatViewModel, onPresets: ()
                 ) {
                     Text(
                         mode.label,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = DsRowTextStyle(),
                         color = if (selected) colors.brand else colors.textSecondary,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -549,7 +560,7 @@ private fun PersonalizePage(state: ChatUiState, vm: ChatViewModel, onPresets: ()
                 ) {
                     Text(
                         tier.label,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = DsRowTextStyle(),
                         color = if (selected) colors.brand else colors.textSecondary,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
@@ -576,7 +587,7 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
         } else {
             "已关闭：按完整历史发送，不注入长期记忆，也不显示 token 信息。"
         },
-        style = MaterialTheme.typography.labelSmall,
+        style = DsCaptionTextStyle(),
         color = colors.textTertiary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -592,8 +603,8 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(budget.label, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                    Text(budget.desc, style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                    Text(budget.label, style = DsRowTextStyle(), color = colors.textPrimary)
+                    Text(budget.desc, style = DsCaptionTextStyle(), color = colors.textTertiary)
                 }
                 if (selected) SoftChip("当前", colors.brand)
             }
@@ -616,7 +627,7 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
     DSSectionLabel("当前对话")
     DSCard {
         Column(Modifier.padding(16.dp)) {
-            Text("上下文占用", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+            Text("上下文占用", style = DsRowTextStyle(), color = colors.textPrimary)
             Spacer(Modifier.height(8.dp))
             Box(
                 Modifier
@@ -636,12 +647,12 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "约 ${usage.contentTokens} / ${usage.limits.softLimit} tokens · 占用 ${usage.percent}%",
-                style = MaterialTheme.typography.labelSmall,
+                style = DsCaptionTextStyle(),
                 color = colors.textTertiary,
             )
             Text(
                 "系统与记忆 ${usage.systemTokens} · 对话 ${usage.plan.includedTokens} · 输出预留 ${usage.outputReserve}",
-                style = MaterialTheme.typography.labelSmall,
+                style = DsCaptionTextStyle(),
                 color = colors.textTertiary,
             )
             Spacer(Modifier.height(8.dp))
@@ -653,14 +664,14 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
             if (usage.plan.droppedRounds > 0) {
                 Text(
                     "已裁掉最旧的 ${usage.plan.droppedRounds} 轮（约 ${usage.plan.totalTokens - usage.plan.includedTokens} tokens 未发送）",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = DsCaptionTextStyle(),
                     color = colors.textTertiary,
                 )
             }
             usage.lastUsage?.let { last ->
                 Text(
                     "上一轮：输入 ${last.inputTotal}（缓存命中 ${last.cacheReadInputTokens}）· 输出 ${last.outputTokens} · 合计 ${last.total} tok",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = DsCaptionTextStyle(),
                     color = colors.textTertiary,
                     modifier = Modifier.padding(top = 6.dp),
                 )
@@ -668,7 +679,7 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
         }
         DSDivider()
         Column(Modifier.padding(16.dp)) {
-            Text("长期记忆", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+            Text("长期记忆", style = DsRowTextStyle(), color = colors.textPrimary)
             Spacer(Modifier.height(4.dp))
             Text(
                 session.memory?.takeIf { it.isNotBlank() }
@@ -690,7 +701,7 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
     Spacer(Modifier.height(10.dp))
     Text(
         "token 为字符近似估算，以服务端返回的 usage 为准。",
-        style = MaterialTheme.typography.labelSmall,
+        style = DsCaptionTextStyle(),
         color = colors.textTertiary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -720,7 +731,7 @@ private fun AboutPage() {
         )
         Spacer(Modifier.height(12.dp))
         Text("DeepSeek ChatBot", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-        Text("版本 0.1.0", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+        Text("版本 0.1.0", style = DsCaptionTextStyle(), color = colors.textTertiary)
         Spacer(Modifier.height(20.dp))
         Text(
             "本项目是基于官方开源示例的非官方客户端，与深度求索公司无关联；「DeepSeek」名称仅作描述性使用。所有请求由你的 API Key 直连官方接口，对话数据仅保存在本机。",
@@ -731,9 +742,6 @@ private fun AboutPage() {
         TextButton(onClick = {
             runCatching { uriHandler.openUri("https://github.com/citynanflower/deepseek-chatbot") }
         }) { Text("GitHub 项目主页") }
-        TextButton(onClick = {
-            runCatching { uriHandler.openUri("https://github.com/citynanflower/deepseek-chatbot/issues") }
-        }) { Text("帮助与反馈") }
     }
 }
 
@@ -747,7 +755,7 @@ private fun PresetsPage(state: ChatUiState, vm: ChatViewModel) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "内置「大肥鱼」+ 自建创作预设",
-            style = MaterialTheme.typography.labelSmall,
+            style = DsCaptionTextStyle(),
             color = colors.textTertiary,
             modifier = Modifier.weight(1f),
         )
@@ -763,7 +771,7 @@ private fun PresetsPage(state: ChatUiState, vm: ChatViewModel) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(preset.name, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                        Text(preset.name, style = DsRowTextStyle(), color = colors.textPrimary)
                         if (preset.id == io.github.citynanflower.deepseekchat.chat.BUILTIN_PRESET_ID) {
                             Spacer(Modifier.width(6.dp))
                             SoftChip("内置", colors.brand)
@@ -771,7 +779,7 @@ private fun PresetsPage(state: ChatUiState, vm: ChatViewModel) {
                     }
                     Text(
                         preset.system.take(60).replace('\n', ' '),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = DsCaptionTextStyle(),
                         color = colors.textTertiary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -833,7 +841,7 @@ private fun PresetEditDialog(
                     decorationBox = { inner ->
                         Box {
                             if (name.isEmpty()) {
-                                Text("预设名称", style = MaterialTheme.typography.bodyMedium, color = LocalDeepSeekColors.current.textTertiary)
+                                Text("预设名称", style = DsRowTextStyle(), color = LocalDeepSeekColors.current.textTertiary)
                             }
                             inner()
                         }
@@ -902,7 +910,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = LocalDeepSeekColors.current.textPrimary, modifier = Modifier.weight(1f))
+        Text(label, style = DsRowTextStyle(), color = LocalDeepSeekColors.current.textPrimary, modifier = Modifier.weight(1f))
         DSSwitch(on = checked, onChange = onChange)
     }
 }
@@ -930,7 +938,7 @@ private fun ChoiceSheet(
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(label, style = DsRowTextStyle(), modifier = Modifier.weight(1f))
                     if (value == selected) SoftChip("已选", LocalDeepSeekColors.current.brand)
                 }
             }
@@ -947,7 +955,7 @@ private fun LocationSheet(current: String?, onSave: (String?) -> Unit, onDismiss
             Spacer(Modifier.height(6.dp))
             Text(
                 "仅用于智能搜索的地域提示，不会上传位置。",
-                style = MaterialTheme.typography.labelSmall,
+                style = DsCaptionTextStyle(),
                 color = LocalDeepSeekColors.current.textTertiary,
             )
             Spacer(Modifier.height(12.dp))
@@ -964,7 +972,7 @@ private fun LocationSheet(current: String?, onSave: (String?) -> Unit, onDismiss
                 decorationBox = { inner ->
                     Box {
                         if (value.isEmpty()) {
-                            Text("如：广东省 深圳市 / 海外", style = MaterialTheme.typography.bodyMedium, color = LocalDeepSeekColors.current.textTertiary)
+                            Text("如：广东省 深圳市 / 海外", style = DsRowTextStyle(), color = LocalDeepSeekColors.current.textTertiary)
                         }
                         inner()
                     }
