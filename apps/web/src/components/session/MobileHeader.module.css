@@ -1,0 +1,38 @@
+.header {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: 60px;
+  padding: 12px 10px 4px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  /* 双端统一基准：与桌面会话标题 tab（15px/500）一致，保持稳定勿改 */
+  font-size: var(--ds-fs-15);
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.wave {
+  transition: opacity 0.2s ease;
+}
+
+/* pathLength=1：dashoffset 1→0 即斜线从左上划到右下 */
+.slash {
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 0.28s ease;
+}

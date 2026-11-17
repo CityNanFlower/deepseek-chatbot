@@ -1,0 +1,116 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 轮换舞台：三张卡在同一水平线上（垂直居中），尺寸用布局像素而非 transform 缩放，
+   保证文字始终按矢量清晰渲染（scale/rotateX 会让文字位图化发虚）。 */
+.stage {
+  position: relative;
+  width: 336px;
+  height: 56px;
+}
+
+.card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: var(--dsw-alias-button-elevated-fill);
+  font: inherit;
+  font-size: var(--ds-fs-14);
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.8;
+  transform: translate(calc(-50% - 112px), -50%);
+  transition:
+    transform 0.46s cubic-bezier(0.22, 0.9, 0.3, 1),
+    opacity 0.3s ease,
+    box-shadow 0.4s ease,
+    border-color 0.3s ease,
+    background 0.3s ease;
+
+  &:hover {
+    opacity: 0.94;
+  }
+}
+
+.cardLeft {
+  z-index: 1;
+  transform: translate(calc(-50% - 112px), -50%);
+}
+
+.cardRight {
+  z-index: 1;
+  transform: translate(calc(-50% + 112px), -50%);
+}
+
+/* 选中卡：同一水平线，稍大（布局尺寸 46px/15px，整数像素不失真）+ 最高层 + 渐变与阴影 */
+.cardSelected {
+  z-index: 3;
+  height: 46px;
+  padding: 0 18px;
+  font-size: var(--ds-fs-15);
+  font-weight: 500;
+  opacity: 1;
+  border-color: var(--dsw-static-blue-100);
+  background: linear-gradient(
+    180deg,
+    var(--dsw-alias-button-elevated-fill) 0%,
+    var(--dsw-static-blue-50) 100%
+  );
+  color: var(--dsw-alias-brand-primary);
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 8px 20px rgba(57, 100, 254, 0.16),
+    0 2px 6px rgba(72, 104, 178, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+
+  [data-ds-dark-theme] & {
+    border-color: #5f8fd8;
+    background: linear-gradient(180deg, #22477f 0%, #173662 100%);
+    color: #d6e7ff;
+    box-shadow:
+      0 8px 20px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.icon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.label {
+  white-space: nowrap;
+}
+
+/* 移动端收窄间距，保证左右卡片不出屏 */
+@media not all and (min-width: 768px) {
+  .stage {
+    width: 310px;
+  }
+
+  .cardLeft {
+    transform: translate(calc(-50% - 102px), -50%);
+  }
+
+  .cardRight {
+    transform: translate(calc(-50% + 102px), -50%);
+  }
+}

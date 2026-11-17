@@ -1,0 +1,71 @@
+.mark {
+  width: 1em;
+  height: 1em;
+  font-size: var(--ds-fs-56);
+  color: #4d6bfe;
+  animation: bob 3.4s ease-in-out infinite;
+}
+
+:global(body.dark) .mark {
+  color: #8fa3ff;
+}
+
+.still,
+.still:hover {
+  animation: none;
+}
+
+.tail {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+}
+
+.mark:hover {
+  animation-play-state: paused;
+}
+
+.mark:hover .tail {
+  animation: wag 0.7s ease-in-out;
+}
+
+/* 触屏点按：重挂载 g 以重播摆尾 */
+.tailWag {
+  animation: wag 0.7s ease-in-out;
+}
+
+@media (max-width: 439px) {
+  .mark {
+    font-size: var(--ds-fs-44);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark,
+  .mark:hover .tail,
+  .tailWag {
+    animation: none;
+  }
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-0.08em);
+  }
+}
+
+@keyframes wag {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-9deg);
+  }
+  60% {
+    transform: rotate(7deg);
+  }
+}

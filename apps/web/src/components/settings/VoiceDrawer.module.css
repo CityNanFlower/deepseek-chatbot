@@ -1,0 +1,250 @@
+/* 朗读音色抽屉：官方样式 bottom sheet——高抽屉、流体胶囊居中、拖拽区含名称与圆点 */
+.drawer {
+  --modal-header-gap: 4px;
+  width: 100%;
+  max-width: none;
+  align-self: flex-end;
+  height: min(74dvh, 660px);
+  padding: 18px 24px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+}
+
+/* Modal main 容器撑满卡高，让 stage 的 flex:1 生效、确认贴底 */
+.drawerMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 拖拽舞台：胶囊 + 名称 + 圆点整段都是拖拽区，flex 撑满中部 */
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding-top: 8px;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stageDragging {
+  cursor: grabbing;
+}
+
+/* 流体胶囊：宽约屏宽一半（对齐官方占比），双层配色 + rAF 主光斑随速度连续变速 */
+.blob {
+  position: relative;
+  box-sizing: border-box;
+  width: min(52vw, 248px);
+  aspect-ratio: 2 / 1;
+  border-radius: 999px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--blob-bg-a), var(--blob-bg-b));
+}
+
+.blob[data-voice='stella'] {
+  --blob-bg-a: #fdf3d4;
+  --blob-bg-b: #efd28c;
+  --blob-a: #e9b83a;
+  --blob-b: #fff9e8;
+  --blob-c: #cf9d1e;
+}
+
+.blob[data-voice='tide'] {
+  --blob-bg-a: #a9c6d3;
+  --blob-bg-b: #5f8ea4;
+  --blob-a: #335d6e;
+  --blob-b: #ddebf0;
+  --blob-c: #24505f;
+}
+
+.layer {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.layers {
+  position: absolute;
+  inset: 0;
+  /* 拖拽跟手：光斑层随 --drag 位移（stage 上写入），松手回弹 */
+  transform: translateX(calc(var(--drag, 0px)));
+}
+
+.layerA {
+  top: -20%;
+  left: -14%;
+  width: 80%;
+  height: 90%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--blob-a) 0%,
+    var(--blob-a) 34%,
+    transparent 66%
+  );
+  opacity: 0.88;
+  filter: blur(22px);
+}
+
+.layerB {
+  bottom: -24%;
+  right: -14%;
+  width: 84%;
+  height: 92%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--blob-b) 0%,
+    var(--blob-b) 38%,
+    transparent 68%
+  );
+  opacity: 0.96;
+  filter: blur(16px);
+}
+
+/* rAF 第三股：墨晕最清晰的一股，速度与另两股不同 → 多股流体变化感 */
+.layerC {
+  top: 14%;
+  left: 22%;
+  width: 60%;
+  height: 74%;
+  background: radial-gradient(
+    circle at 45% 45%,
+    var(--blob-c) 0%,
+    var(--blob-c) 42%,
+    transparent 70%
+  );
+  opacity: 0.82;
+  filter: blur(9px);
+}
+
+/* 轮盘名称轨道：双名叠放居中，拖动时交替滑过 */
+.nameTrack {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 轮盘贯穿屏幕左右：固定 100vw 全出血（50% 相对父内容宽） */
+  width: 100vw;
+  margin: 26px calc(50% - 50vw) 0;
+  height: 24px;
+  overflow: hidden;
+}
+
+.name {
+  position: absolute;
+  font-size: var(--ds-fs-17);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.nameOther {
+  will-change: transform, opacity;
+}
+
+.desc {
+  margin-top: 5px;
+  font-size: var(--ds-fs-13);
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: center;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-border-l2);
+  transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+
+.dotOn {
+  background: var(--dsw-alias-brand-text);
+}
+
+.confirm {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 24px;
+  border: none;
+  border-radius: 100px;
+  background-color: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-static-neutral-bluish-00);
+  font: inherit;
+  font-size: var(--ds-fs-17);
+  line-height: 24px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+/* 横向流带：宽出胶囊的长墨带往复扫过，制造整体流动感 */
+.layerFlowA {
+  top: 18%;
+  left: -35%;
+  width: 170%;
+  height: 44%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--blob-c) 22%,
+    var(--blob-a) 45%,
+    var(--blob-c) 68%,
+    transparent 100%
+  );
+  opacity: 0.5;
+  filter: blur(14px);
+}
+
+.layerFlowB {
+  bottom: 6%;
+  left: -35%;
+  width: 170%;
+  height: 34%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--blob-b) 30%,
+    var(--blob-c) 55%,
+    var(--blob-b) 78%,
+    transparent 100%
+  );
+  opacity: 0.42;
+  filter: blur(18px);
+}
+
+/* 抽屉标题：官方样式居中加大 */
+.drawerTitle {
+  display: inline-flex;
+  flex: 1;
+  justify-content: center;
+  font-size: var(--ds-fs-16);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* 拖拽舞台内容：拉伸占满（否则 flex 收缩到文字宽） */
+.stageContent {
+  align-self: stretch;
+}

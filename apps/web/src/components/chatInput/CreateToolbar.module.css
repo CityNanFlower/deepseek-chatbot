@@ -1,0 +1,85 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.label {
+  font-size: var(--ds-fs-12);
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+/* 轻量尺寸：比设置页控件矮一档，贴输入区风格 */
+.select {
+  min-width: 0;
+  height: 30px;
+  padding: 0 30px 0 12px;
+  border-radius: 15px;
+  font-size: var(--ds-fs-13);
+  line-height: 18px;
+  background: var(--dsw-alias-button-elevated-fill);
+  border: 1px solid var(--dsw-alias-border-l2);
+
+  [class*='arrow'] {
+    right: 10px;
+  }
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.range {
+  width: 96px;
+  flex-shrink: 0;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+.value {
+  min-width: 32px;
+  font-size: var(--ds-fs-12);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary);
+}
+
+@media not all and (min-width: 768px) {
+  /* 移动端换行而不是横向滚动：温度滑杆不会被裁切/遮挡 */
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    row-gap: 6px;
+    padding: 0 2px;
+    overflow-x: visible;
+  }
+
+  .range {
+    width: 120px;
+  }
+}
