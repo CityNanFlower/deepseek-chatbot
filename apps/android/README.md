@@ -14,7 +14,7 @@ shared/   纯 Kotlin 核心：Portable v3 归档、API/SSE、上下文预算、�
 已验证：Gradle 8.13 + **JDK 21** + Android SDK 36。JDK 25（含 Android Studio 自带 JBR 25）会在 Kotlin 脚本编译阶段报 `IllegalArgumentException: 25.0.2`，请显式指定 JDK 21。
 
 ```sh
-export JAVA_HOME="<JDK21>"   # 本机临时工具链，已 gitignore
+export JAVA_HOME=/path/to/jdk-21            # 必须是 JDK 21
 cd apps/android
 ./gradlew :shared:test :app:assembleDebug
 ```

@@ -8,7 +8,7 @@
 ## Android
 
 - Kotlin、Jetpack Compose、AndroidX、OkHttp、kotlinx.coroutines、kotlinx.serialization、Coil 等依赖各自遵循 Apache-2.0/MIT 等许可证。
-- 本项目的 Android 工程采用「薄壳 app + 纯 Kotlin core + Android 平台层」分层；**未复制鲸鱼（<WHALE_REF>）的 AGPL 源码**，仅参考其架构与工程经验。若未来引入其代码，必须在此登记并遵守 AGPL-3.0。
+- 本项目的 Android 工程采用「薄壳 app + 纯 Kotlin core + Android 平台层」分层；**未复制鲸鱼工程的 AGPL 源码**，仅参考其架构与工程经验。若未来引入其代码，必须在此登记并遵守 AGPL-3.0。
 
 ## API
 
