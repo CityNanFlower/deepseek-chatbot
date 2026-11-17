@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.citynanflower.deepseekchat.chat.CreateTier
@@ -47,15 +46,38 @@ import io.github.citynanflower.deepseekchat.ui.components.Composer
 import io.github.citynanflower.deepseekchat.ui.components.MessageItem
 import io.github.citynanflower.deepseekchat.ui.components.WhaleMark
 import io.github.citynanflower.deepseekchat.ui.components.ModeCapsule
+import java.time.LocalTime
 import kotlin.random.Random
 
-private val greetings = listOf(
+private val greetingHello = listOf(
+    "你好，让我们开始聊天吧",
+    "你好，有什么我能帮你的吗？",
     "你好，我能帮什么忙吗？",
-    "有什么我能帮你的吗？",
-    "今天想聊些什么？",
-    "让我们开始聊天吧",
-    "随时开始吧",
+    "嗨！今天想聊些什么？",
 )
+private val greetingWelcomeBack = listOf("欢迎回来，随时开始吧", "欢迎回来，想从哪里开始？")
+private val greetingLateNight = listOf("深夜好，还在忙吗？", "夜深了，注意休息，也随时聊聊")
+
+/** 与 Web greeting.ts 同池：深夜专属，其余时段问候 + 通用问候，有历史会话加欢迎回来 */
+private fun pickGreeting(hasHistory: Boolean): String {
+    val hour = LocalTime.now().hour
+    val pool = if (hour >= 23 || hour < 5) {
+        greetingLateNight
+    } else {
+        buildList {
+            add(
+                when {
+                    hour < 12 -> "早上好，我能帮什么忙吗？"
+                    hour < 18 -> "下午好，我能帮什么忙吗？"
+                    else -> "晚上好，我能帮什么忙吗？"
+                },
+            )
+            addAll(greetingHello)
+            if (hasHistory) addAll(greetingWelcomeBack)
+        }
+    }
+    return pool[Random.nextInt(pool.size)]
+}
 
 @Composable
 fun WelcomeScreen(
@@ -81,7 +103,7 @@ fun WelcomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalDeepSeekColors.current
-    val greeting = remember { greetings[Random.nextInt(greetings.size)] }
+    val greeting = remember { pickGreeting(state.sessions.isNotEmpty()) }
     val mode = if (state.settings.showModeSelector) state.welcomeMode else ModeId.from(state.settings.defaultMode)
     val profile = resolveSessionProfile(
         mode.wire,
@@ -104,13 +126,12 @@ fun WelcomeScreen(
             Spacer(Modifier.height(12.dp))
             Text(
                 text = greeting,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
             )
             if (state.settings.showModeSelector) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(26.dp))
                 ModeCapsule(selected = state.welcomeMode, onSelect = onMode)
             }
         }

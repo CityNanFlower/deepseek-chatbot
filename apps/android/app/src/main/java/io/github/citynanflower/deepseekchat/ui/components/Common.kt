@@ -31,12 +31,15 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
+import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 
 @Composable
 fun DSIconButton(
@@ -122,12 +125,28 @@ fun DSPillButton(
 
 @Composable
 fun DSSectionLabel(text: String, modifier: Modifier = Modifier) {
+    val scale = LocalFontScale.current
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        fontSize = (DsTokens.fs13 * scale).sp,
+        lineHeight = (18 * scale).sp,
         color = LocalDeepSeekColors.current.textTertiary,
         modifier = modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp),
     )
+}
+
+/** Web 窄屏设置页行标签/右值/输入框统一 15px（Settings.module.css mRowLabel/mRowValue） */
+@Composable
+fun DsRowTextStyle(): TextStyle {
+    val scale = LocalFontScale.current
+    return TextStyle(fontSize = (DsTokens.fs15 * scale).sp, lineHeight = (22 * scale).sp)
+}
+
+/** Web 窄屏设置页说明/副标题统一 12px/18px（description/groupNote） */
+@Composable
+fun DsCaptionTextStyle(): TextStyle {
+    val scale = LocalFontScale.current
+    return TextStyle(fontSize = (DsTokens.fs12 * scale).sp, lineHeight = (18 * scale).sp)
 }
 
 @Composable
@@ -156,6 +175,7 @@ fun DSRow(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -174,14 +194,16 @@ fun DSRow(
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = (DsTokens.fs15 * scale).sp,
+            lineHeight = (22 * scale).sp,
             color = if (danger) colors.danger else colors.textPrimary,
             modifier = Modifier.weight(1f),
         )
         if (value != null) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = (DsTokens.fs15 * scale).sp,
+                lineHeight = (22 * scale).sp,
                 color = colors.textTertiary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -349,7 +371,6 @@ fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Text(
             "开启新对话",
             style = MaterialTheme.typography.bodyMedium,
-            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = colors.textPrimary,
         )

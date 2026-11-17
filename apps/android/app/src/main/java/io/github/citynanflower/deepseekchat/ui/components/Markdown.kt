@@ -42,7 +42,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
+import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 
 /**
  * 轻量 Markdown 渲染：标题/段落/列表/引用/代码块/表格/分隔线/图片/行内样式/引用角标。
@@ -56,23 +58,26 @@ fun MarkdownText(
     onCitationClick: (Int) -> Unit = {},
 ) {
     val blocks = remember(markdown, streaming) { parseMarkdown(markdown) }
+    val scale = LocalFontScale.current
     Column(modifier = modifier.fillMaxWidth()) {
         blocks.forEachIndexed { index, block ->
             if (index > 0) Spacer(Modifier.height(10.dp))
             when (block) {
-                is MdBlock.Heading -> Text(
-                    text = inlineAnnotated(block.text, onCitationClick),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = when (block.level) {
-                            1 -> 24.sp
-                            2 -> 22.sp
-                            3 -> 20.sp
-                            else -> 17.sp
-                        },
-                    ),
-                    color = LocalDeepSeekColors.current.textPrimary,
-                )
+                is MdBlock.Heading -> {
+                    val type = when (block.level) {
+                        1 -> DsTokens.fontMarkdownH1
+                        2 -> DsTokens.fontMarkdownH2
+                        3 -> DsTokens.fontMarkdownH3
+                        else -> DsTokens.fontMarkdownH4
+                    }
+                    Text(
+                        text = inlineAnnotated(block.text, onCitationClick),
+                        fontSize = (type.size * scale).sp,
+                        lineHeight = (type.lineHeight * scale).sp,
+                        fontWeight = FontWeight(type.weight),
+                        color = LocalDeepSeekColors.current.textPrimary,
+                    )
+                }
                 is MdBlock.Paragraph -> Text(
                     text = inlineAnnotated(block.text, onCitationClick),
                     style = MaterialTheme.typography.bodyLarge,
@@ -139,6 +144,7 @@ fun MarkdownText(
 @Composable
 private fun CodeBlock(language: String?, code: String) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     val clipboard = LocalClipboardManager.current
     Column(
         Modifier
@@ -156,7 +162,8 @@ private fun CodeBlock(language: String?, code: String) {
         ) {
             Text(
                 text = language?.takeIf { it.isNotBlank() } ?: "代码",
-                style = MaterialTheme.typography.labelSmall,
+                fontSize = (DsTokens.fs12 * scale).sp,
+                lineHeight = (18 * scale).sp,
                 color = colors.textTertiary,
                 modifier = Modifier.weight(1f),
             )
@@ -179,8 +186,8 @@ private fun CodeBlock(language: String?, code: String) {
                 text = highlightCode(code, language),
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    lineHeight = 21.sp,
+                    fontSize = (DsTokens.fontMarkdownCodeBlock.size * scale).sp,
+                    lineHeight = (DsTokens.fontMarkdownCodeBlock.lineHeight * scale).sp,
                 ),
                 softWrap = false,
             )
@@ -191,6 +198,7 @@ private fun CodeBlock(language: String?, code: String) {
 @Composable
 private fun MdTable(block: MdBlock.Table, onCitationClick: (Int) -> Unit) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     Column(
         Modifier
             .fillMaxWidth()
@@ -201,7 +209,8 @@ private fun MdTable(block: MdBlock.Table, onCitationClick: (Int) -> Unit) {
             block.headers.forEach { cell ->
                 Text(
                     inlineAnnotated(cell, onCitationClick),
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = (DsTokens.fontMarkdownTable.size * scale).sp,
+                    lineHeight = (DsTokens.fontMarkdownTable.lineHeight * scale).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -214,7 +223,8 @@ private fun MdTable(block: MdBlock.Table, onCitationClick: (Int) -> Unit) {
                 row.forEach { cell ->
                     Text(
                         inlineAnnotated(cell, onCitationClick),
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = (DsTokens.fontMarkdownTable.size * scale).sp,
+                        lineHeight = (DsTokens.fontMarkdownTable.lineHeight * scale).sp,
                         color = colors.textSecondary,
                         modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp),
                     )
@@ -366,6 +376,7 @@ private val inlinePattern = Regex(
 @Composable
 fun inlineAnnotated(text: String, onCitationClick: (Int) -> Unit = {}): AnnotatedString {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     return buildAnnotatedString {
         var cursor = 0
         inlinePattern.findAll(text).forEach { match ->
@@ -375,7 +386,7 @@ fun inlineAnnotated(text: String, onCitationClick: (Int) -> Unit = {}): Annotate
                 raw.startsWith("`") -> withStyle(
                     SpanStyle(
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
+                        fontSize = (DsTokens.fontMarkdownCode.size * scale).sp,
                         background = colors.inlineCode,
                         color = colors.textPrimary,
                     )
@@ -415,7 +426,7 @@ fun inlineAnnotated(text: String, onCitationClick: (Int) -> Unit = {}): Annotate
                     withStyle(
                         SpanStyle(
                             color = colors.brand,
-                            fontSize = 11.sp,
+                            fontSize = (DsTokens.fs11 * scale).sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     ) {
