@@ -25,6 +25,25 @@ class ApiException(
     message: String,
 ) : IOException(message)
 
+data class UploadedFile(
+    val id: String,
+    val sizeBytes: Long,
+    val filename: String,
+    val mimeType: String,
+)
+
+data class BalanceInfo(
+    val currency: String,
+    val totalBalance: String,
+    val grantedBalance: String,
+    val toppedUpBalance: String,
+)
+
+data class AccountBalance(
+    val available: Boolean,
+    val balances: List<BalanceInfo>,
+)
+
 /**
  * DeepSeek 官方 API 客户端（Android 端直连）。
  *
@@ -59,10 +78,17 @@ class DeepSeekClient(
      * POST /anthropic/v1/messages，逐事件产出 SSE。
      * 收集器取消时同步取消底层 Call；message_stop 后正常结束。
      */
-    fun streamMessage(apiKey: String, body: JsonObject): Flow<StreamEvent> = callbackFlow {
+    fun streamMessage(
+        apiKey: String,
+        body: JsonObject,
+        hasFiles: Boolean = false,
+    ): Flow<StreamEvent> = callbackFlow {
         val request = Request.Builder()
             .url("$baseUrl/anthropic/v1/messages")
             .header("x-api-key", apiKey)
+            .apply {
+                if (hasFiles) header("anthropic-beta", FILES_BETA)
+            }
             .header("Content-Type", "application/json")
             .header("Accept", "text/event-stream")
             .post(body.toString().toRequestBody(JSON))
@@ -115,6 +141,81 @@ class DeepSeekClient(
         worker.name = "deepseek-sse"
         worker.start()
         awaitClose { call.cancel() }
+    }
+
+    /** POST /anthropic/v1/files：上传附件，返回 file_id。 */
+    suspend fun uploadFile(
+        apiKey: String,
+        filename: String,
+        mimeType: String,
+        bytes: ByteArray,
+        purpose: String? = null,
+    ): UploadedFile = withContext(Dispatchers.IO) {
+        val form = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .apply { purpose?.let { addFormDataPart("purpose", it) } }
+            .addFormDataPart(
+                "file",
+                filename,
+                bytes.toRequestBody(mimeType.toMediaType()),
+            )
+            .build()
+        val request = Request.Builder()
+            .url("$baseUrl/anthropic/v1/files")
+            .header("x-api-key", apiKey)
+            .header("anthropic-beta", FILES_BETA)
+            .post(form)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw ApiException(response.code, readErrorMessage(raw))
+            val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                ?: throw ApiException(response.code, "文件上传响应格式无效")
+            UploadedFile(
+                id = root.stringOrNull("id") ?: throw ApiException(response.code, "文件上传未返回 id"),
+                sizeBytes = root["size_bytes"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: bytes.size.toLong(),
+                filename = root.stringOrNull("filename") ?: filename,
+                mimeType = root.stringOrNull("mime_type") ?: mimeType,
+            )
+        }
+    }
+
+    /** DELETE /anthropic/v1/files/{id}；失败静默，不影响本地会话。 */
+    suspend fun deleteFile(apiKey: String, fileId: String) = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$baseUrl/anthropic/v1/files/${java.net.URLEncoder.encode(fileId, "UTF-8")}")
+            .header("x-api-key", apiKey)
+            .header("anthropic-beta", FILES_BETA)
+            .delete()
+            .build()
+        runCatching { http.newCall(request).execute().use { } }
+    }
+
+    /** GET /user/balance：查询余额与账号可用性。 */
+    suspend fun fetchBalance(apiKey: String): AccountBalance = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("$baseUrl/user/balance")
+            .header("Authorization", "Bearer $apiKey")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw ApiException(response.code, readErrorMessage(raw))
+            val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                ?: throw ApiException(response.code, "余额响应格式无效")
+            AccountBalance(
+                available = root["is_available"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+                balances = (root["balance_infos"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { item ->
+                    val obj = item as? JsonObject ?: return@mapNotNull null
+                    BalanceInfo(
+                        currency = obj.stringOrNull("currency") ?: "",
+                        totalBalance = obj.stringOrNull("total_balance") ?: "0",
+                        grantedBalance = obj.stringOrNull("granted_balance") ?: "0",
+                        toppedUpBalance = obj.stringOrNull("topped_up_balance") ?: "0",
+                    )
+                },
+            )
+        }
     }
 
     /** POST /v1/tools/asr：WAV/OGG，单声道 16-bit，≤120s、≤8MiB。 */
@@ -188,6 +289,7 @@ class DeepSeekClient(
 
     companion object {
         const val DEFAULT_ORIGIN = "https://api.deepseek.com"
+        private const val FILES_BETA = "files-api-2025-04-14"
         private val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }
