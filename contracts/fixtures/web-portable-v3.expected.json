@@ -1,0 +1,10 @@
+{
+  "sessions": 1,
+  "mode_id": "expert",
+  "create_model": "deepseek-v4-pro",
+  "preset_name": "预设A",
+  "genre_id": "novel",
+  "temperature": 0.92,
+  "memory": "长期记忆示例",
+  "pinned": true
+}
