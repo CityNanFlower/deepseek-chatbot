@@ -258,3 +258,123 @@
 - 下载手机应用：二维码与跳转统一指向 GitHub Releases；发布前用可配置常量占位。
 - 帮助与反馈：站内全屏页，参照官方 FAQ 版式但内容按本产品重写、logo 换鲸鱼标；反馈跳 `github.com/citynanflower/deepseek-chatbot/issues`。
 - Web 不提供实时语音通话；App 提供。语音输入与消息朗读两端都有。
+
+## 13. Web 对齐官方 Web（2026-11-27 拍板，覆盖 §12 中冲突项）
+
+以官方 `chat.deepseek.com` 的线上版式/动效为基准，重新对齐 Web 宽屏与窄屏；App 端功能（除实时语音通话）补齐到 Web。
+
+**版式基准（取自官方 CSS/实测）**
+- 侧栏 261px、bg `#f9fafb`、右边框 `rgba(0,0,0,.04)`；顶部 143×23 deepseek 字标 + 搜索/收起图标（间距 18）；新对话 40px 药丸，hover 显示 `Ctrl + J`（已绑定快捷键）。
+- 内容列 840px / 左右 44（≥1024），<1024 为 712/36；输入卡固定 776；用户气泡 22 圆角/10×16/`#edf3fe`。
+- 会话顶栏：宽屏高 48、距顶 12、左内边距 18、标题 14/22/500；窄屏 60 高，菜单 + 标题 + 新对话 + 分享。
+- 欢迎页：鲸鱼 34×25 与 24/600 问候语同一行（<440 为 20/500 + 缩放）；整块垂直居中；模式胶囊保留在问候语与输入卡之间（本产品能力，占官方预留的 91px 节奏）。
+- 输入卡：24 圆角、1px `rgba(0,0,0,.1)`（深色 `rgba(255,255,255,.06)`）、textarea 16/24、功能行 padding 12；深度思考/智能搜索 chip 34 高 / 18 圆角 / 13/500。
+- 回答操作行：复制 → 重新生成 → 喜欢 → 不喜欢 → 朗读 → 分享 → 本轮用量，28px 按钮、间距 10。窄屏常显（触屏无 hover）。
+- 移动端抽屉：261px 覆盖式 + `rgba(0,0,0,.4)` 遮罩，`0.3s cubic-bezier(.4,0,.2,1)`；主页面**不再推挤/缩放**（覆盖 §12 的「保持推挤」条款）；搜索为抽屉原地扩为全屏页。
+- **Web 不提供实时语音通话入口**（与 §12 一致）；窄屏顶栏移除自动朗读/电话图标，语音输入保留在输入区。
+- 字体：打包 Inter 子集（SIL OFL）作 Latin 主字体，中文回落系统字体。
+
+**功能补齐（App → Web）**
+- 导入历史改为**合并**：会话按 id 跳过、附件按 id 不覆盖，提示「已导入 N 个」/「没有新增对话」。
+- 本轮用量/费用：对齐官方峰谷价（flash 0.04/2/8 元/百万，空闲五折；pro 按 2× 估算），回答操作行额度图标 + 明细弹层，输入区第三卡显示本轮费用。
+- 不喜欢原因：本机记录并累计注入本会话后续 system；举报不假提交，复制「时间/模型/原因/原文」材料。
+- 图片预览：站内全屏 Lightbox（滚轮/双指缩放、拖动、双击复位、Esc/点背景关闭）。
+- 回到底部：离开底部 160px 后浮出；流式中外圈 300° 品牌色进度弧。
+
+## 14. 2026-11-28 第十一轮：滚动定位与命名（Android 先行，Web 随后平移）
+
+- **更名**：原「上下文管理器」正式更名「**上下文与记忆**」（设置 → 开发者工具入口不变，副标题语义改为「占用 / 记忆」两块）。历史小节中的旧名保留不改写；本文件自本节起统一使用新名。
+- **返回定位**：设置/帮助等覆盖页会把对话页移出组合。对话页整体包进 `SaveableStateHolder`，`LazyListState` 与跟随相关状态（didInitialScroll / prevLastUserId / answerTopY / followedAnswerId / followInterrupted）改为 `rememberSaveable`；返回时 index+offset 原样恢复，不再重算「滚到底」。首帧前 `scrollBy` 的一律先等列表完成测量（`snapshotFlow { totalItemsCount }`）。
+- **流式跟随状态机（对齐官方 2.10.0 逐帧结论）**：SEND 滚底 → THINKING 跟尾（折叠开=窗口内滚、外视口只跟到窗口底沿；折叠关=整段跟尾贴底）→ 正文首行出现时**一次性**钉到视口顶部（确定性 tween，非 spring，避免回弹）→ 正文流式期间**视口零动作**（锚点 y 每帧变化，不能作为 effect key，否则动画反复重启=一卡一卡）→ DONE 只做负向补偿（折叠收缩导致的上移回正），绝不向下位移。
+- **回底按钮**：流式且不在底部=蓝色 300° 旋转圈（此时去掉浅灰描边）；完成=灰圈 + 浅灰描边。
+
+**本轮实现补充（同日，落地记录）**
+- 会话列表长按弹不出菜单的根因：行尾「…」只在**当前选中**行渲染，未选中行 `menuAnchor` 为 null，`DsMenu` 直接 return。修复：行 bounds 作回退锚点 + 统一 `longPressRow`（320ms，抑制松手 onClick）。三处（会话/消息/预设）统一阈值。
+- 初次进入会话没到底的根因：底部留白 `animateDpAsState` 只扩大可滚动距离、不移动内容，`scrollToBottom` 在留白动画结束前就判定到底。修复：留白动画期间逐帧补滚（`keepPinnedUntil`）。
+- 选字工具条不贴选区的根因：`Popup(alignment, offset)` 的 offset 以锚点/父布局为基准，而选区锚点是窗口坐标。修复：自定义 `PopupPositionProvider` 直接返回窗口坐标。
+- 菜单贴靠与观感（同日追加）：`Popup(alignment, offset)` 的偏移基准不可靠（实测卡片比计算位置低约 50dp），`DsMenu`/`DsActionMenu` 全部改为 `PopupPositionProvider` 按窗口坐标落点：会话行/预设行菜单贴在行下方 4–6dp，放不下翻到上方；消息菜单保持按压点定位。菜单去掉可见描边（浅色 10% 边线）+ 真实柔和阴影（`Modifier.shadow` 14dp，四周留白铺开），会话菜单逐项分隔线。
+- 菜单尺寸（同日追加）：宽度按内容最宽项自适应（`widthIn(132–280dp) + width(IntrinsicSize.Max)`），会话菜单显式 208dp；上下方向按屏幕剩余空间决定（优先下方，放不下翻上方，最后夹在屏幕内）。
+
+## 15. 2026-11-28 latest_reminder 时区口径（用户拍板）
+
+- 日期/星期**按出口 IP 判定时区**，判定失败回落**设备/系统时区**（既不看 App 语言，也不硬编码北京时间）。
+- 探测顺序（各 2s 超时，进程内缓存）：`ipapi.co/timezone/` → `worldtimeapi.org/api/ip` → `cloudflare.com/cdn-cgi/trace`（仅国家码，`loc=CN` 才用 `Asia/Shanghai`）→ 设备时区。
+- 实测：本机 ipapi/worldtime 均不可达，Cloudflare 命中 CN → `Asia/Shanghai`，回答日期 11-28 正确。
+- 隐私：该探测只发出口 IP、不含任何对话内容；隐私政策与「第三方信息共享清单」已如实补充。
+
+## 16. 2026-11-28 正文引用角标落地（C9 第一版）
+
+- 数据侧不变：`buildReplyView` 把 citations 以 `[citation:N]` 追加在文本块末尾；渲染侧在 `richInline` 识别**末尾连写**的一组标签，整组做成一个 `InlineTextContent`（不会被换行拆开）。
+- 形态按 §25.2：最多 2 个数字 chip + 1 个溢出 chip（列表图标）；chip 高 14dp、圆角 4dp、字号 11sp、间距 5dp；整体上抬 3dp（placeholder 高 17dp + 底部 3dp 内边距）；浅色 `#F2F3F5`/`#8A9099`，深色白色 8% / `#9BA1AB`。
+- 点击数字 chip → 打开该编号来源；点击溢出 chip → 打开该组第一个来源（SourcesSheet 内可翻全部）。映射不到的编号不渲染。
+- 已知限制：只处理「文本块末尾」的连写（服务端 citations 就是追加在块尾）；正文中间孤立标签仍按原逻辑丢弃；选择模式下不渲染 chip（保持字符 offset 与复制口径）。
+
+**C9 补充（同日第二轮）**：角标不再只处理段尾——`inlineAnnotated` 现在把**文中任意位置**的连续 `[citation:N]` 组渲染成同一个内联块（组内 2 个数字 + 1 个溢出 chip），`richInline` 按文中出现顺序生成 `cite-i` 占位与内容；选择模式仍不渲染，保持复制/offset 口径。chip 文字用 `includeFontPadding=false` + `lineHeight=11sp`，避免 14dp chip 裁掉数字下缘。
+
+## 17. 2026-11-28 专家模式联网搜索（D1 实测落地；覆盖 §2 专家检索与 §3 路线 A）
+
+- **通道不变**：Anthropic Messages 通道给 `deepseek-v4-pro` 声明 Anthropic 标准服务端工具
+  `{"type":"web_search_20250305","name":"web_search","max_uses":5}`；不迁 Responses，客户端 Search/Fetch（§3 路线 A）**不实施**。
+- **实测四点**（Pixel_8 + 真实 key，2026-11-28）：
+  1. **思考兼容**：pro + `thinking.enabled`(effort high) + web_search 正常流式；thinking 与 `server_tool_use` 交替出现，**无需关思考**。
+  2. **引用**：服务端**不发 `citations_delta`**（text 块无 citations 字段），正文没有 `[citation:N]` 角标；
+     来源列表仍由 `web_search_tool_result` 渲染（每次搜索 10 条）。
+  3. **计费**：usage 无搜索专项字段，只按 input/output token 计费；成本卡未见额外搜索费用。
+  4. **max_uses / 用量**：`usage.server_tool_use.web_search_requests` 按**实际执行的搜索次数**累加（单次提问 1，双事实提问 2）；
+     `max_uses` 是单请求上限（本次取 5，未触顶）。
+- **服务端两条硬限制（实测 400 原文）**：
+  - `latest_reminder` **仅 flash 可用**，pro 会整轮 400（"latest_reminder message is unavailable for model deepseek-v4-pro"）
+    → pro 请求一律不带 reminder（`toRequestMessages(supportsLatestReminder=false)`）。此前专家模式每一轮都会因此失败，已修。
+  - 标准 `web_search` **不能与 `safety_check` / `title` 同请求**（"other tools cannot be used together with ... `safety_check` or `title` yet"）
+    → pro+搜索时这两项不发，标题回退为首条提问文本。
+- **续发**：含搜索历史的会话继续提问正常（历史只回传 text/thinking，不带 tool 块；新一轮会重新搜索）。
+- **渲染/落盘**：`server_tool_use.input` 为空对象（无 query），搜索步骤按「搜索到 N 个网页」展示；
+  `web_search_tool_result` 的 `encrypted_content` 原样落盘（体积可接受，保留以备将来历史回传语义）。
+- 帮助中心文案同步为「极速/专家都可开智能搜索；专家通常不带文中角标」。
+
+## 18. 2026-11-28 effort 五档实测（D5；不加设置项）
+
+- 五档 `low / medium / high / xhigh / max` 在**极速(flash)与专家(pro)上都返回 200**（无 400）；文档三档 + 兼容映射（minimal→low、medium/xhigh→high、ultra→max）成立。
+- 同一提示词单样本（思考字符数 / 输出 token / 耗时）：
+  - pro：low 177/266/2.6s、medium 298/329/3.5s、high 1245/956/8.7s、xhigh 6048/1896/16.1s、max 134/242/2.8s；
+  - flash：low 108/182/1.4s、high 148/220/1.3s、max 337/244/1.5s。
+- 结论：effort 确实影响思考预算（pro 上 high→xhigh 差异显著），但**单样本噪声极大**（max 那个样本反而最短），不据此做质量/成本排序；**维持 `effort=high`**（与不发时的服务端默认等价）且不加设置项（§24.2）。
+- 实测方法：临时从 `filesDir/effort.txt` 覆盖 effort（已删除，仓库无残留）。
+
+## 19. 2026-11-28 长用户消息折叠（对齐官方）
+
+- **阈值**：文本超过 **8 行**才折叠（不是固定高度 46dp 的旧实现）；行高取 17sp/26sp×字级缩放。
+- **折叠态**：展开键为 24dp 白色圆形（深色 `#3C3C3D`）+ 14dp 灰 chevron，**只占第 8 行右端**；其左侧 56dp 用「透明 → 气泡底色」水平渐变把文字压暗渐隐。
+- **展开态**：收起键（chevron 朝上）**另起一行**、气泡内右下角，2dp 上间距。
+- **选择模式**不折叠（保持字符 offset 与手柄不被裁切）。
+
+## 20. 2026-11-28 未成年模式 v1（D6 落地）
+
+- **判定**：出生年月（<18 开启）；关闭同样需重新验证出生年月（沿用既有验证页，入口 设置 → 账号 → 未成年人模式，右值「已开启/已关闭」）。
+- **时段锁 20:00–6:00**：全屏说明页覆盖整棵界面（含设置/帮助/语音通话），30s 轮询本地时间；进入锁定态时自动挂断语音通话、停止朗读；`send()` 内再拦一次（双保险）。用**设备本地时间**（真机与状态栏一致）。
+- **功能屏蔽**：智能搜索芯片禁用（`ComposerToggle(enabled=false)`）且请求侧强制 `search=false`；实时语音通话入口隐藏 + `openVoiceCall()` 返回 false；关闭自动朗读（手动朗读保留）。
+- **不做内容过滤**：帮助中心新增「未成年人模式会限制什么？」，如实写明本地时段与功能限制。
+- 实测：Pixel_8 上验证锁页（20:00 后立即全屏）、白天态语音入口隐藏/搜索芯片禁用；模拟器时区为 GMT（22:47）而状态栏按 +12 显示，属模拟器时区异常，真机不会出现该差异。
+
+## 21. 2026-11-28 继续生成（continue）可见性修复
+
+- 口径不变（§24.6）：只有 `stop_reason=max_tokens` 或用户手动停止时出现，正常 `end_turn` 不出现。
+- **实测发现的缺陷**：在「思考阶段」就停止时回答没有任何正文，动作行整行不渲染（条件要求 `answerMarkdown != null` 或 error），于是既没有「继续生成」也没有「重新生成」的入口。
+  - 修：`status == "stopped"` 也渲染动作行；`canContinueReply` 增加「必须有正文」——思考中停止没有可续写的前缀，只给「重新生成」。
+- 实测：`stopped` 且有正文时动作行出现 ↗「继续生成」，点击后以 assistant 前缀续写并继续流式（真机截图 `tmp/cont_n.png` / `tmp/cont_o.png`）。
+- 单测：新增 `ReplyTest`（继续生成矩阵 + pro 不发 latest_reminder）与 `ApiModelsTest` 的标准 web_search 断言；`:shared:test` 全绿（7 个用例）。
+
+## 22. 2026-11-28 golden fixtures 与导入续问（G1 / G3）
+
+- **G1**：`contracts/fixtures/` 由 `contracts/tools/make_fixtures.py` 生成，覆盖官方 v3 最小样例、Web 扩展、旧 v4、5 个损坏样例；每个配 `*.expected.json`。
+  Android 侧 `PortableFixturesTest` 已读取并断言：官方样例导入（含工具/思考/图片）、扩展与置顶、旧 v4 顶层扩展、写读往返、损坏样例报错文案。Web 侧共读测试留待 F 组。
+- **G3**：导入含工具会话后继续提问——`toRequestMessages` 只回传 text/thinking（历史工具块不回传），实测导入官方样例（含 TOOL_SEARCH + 图片）后再发一轮（flash + 声明搜索）成功，无 400；同一逻辑有单测覆盖。
+- **继续生成 UI**：从操作行图标改为回答下方右对齐的文字 tab（浅灰胶囊、13sp），仅在 `max_tokens` 截断或手动停止且有正文时出现。
+
+## 23. 2026-11-28 E1 拍板与落地（创作输出上限 / 自动续写）
+
+- **创作默认 `max_tokens` = 65,536（64K）**（原 8,192）。费用仍按实际输出 token 计，单价不变；官方上限 384K 未用满是有意保守。
+- **自动续写**：仅创作模式；`stop_reason=max_tokens` 时自动以 **assistant 前缀**续写，**追加到同一条回答**（不产生分支），最多 **5 段**；每段 usage 累加到该回答（input/cache/output/web_search_requests 相加），段落数不单独展示。
+- **不加触顶说明文案**（用户拍板）：被截断时只保留回答下方的「继续生成」文字 tab 作为手动兜底。
+- 上下文估算联动：创作模式的 `outputReserve` 跟随输出上限（64K，且不超过软上限一半），避免占用条严重低估。
+- 实测（临时把上限降到 64 token 触发）：5 段自动续写后停在 `max_tokens`、单条回答、usage 累计 384 输出；64 token 下模型会出现重复起笔，属超短上限的模型行为，不代表 64K 下的质量。验证后已恢复 65,536。

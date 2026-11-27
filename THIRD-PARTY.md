@@ -4,6 +4,8 @@
 
 - 基础代码来自 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)，MIT。
 - React、rspack、TypeScript、zustand、idb、katex、mermaid、prismjs 等依赖各自遵循其许可证（MIT/Apache-2.0 等），以 `apps/web/package.json` 与 lockfile 为准。
+- 正文字体 **Inter**（`apps/web/src/assets/fonts/*.woff2`）遵循 SIL Open Font License 1.1。
+- 「deepseek」字标与鲸鱼图形为 DeepSeek 品牌资源，仅用于说明本客户端所连接的官方服务；本项目为非官方客户端。
 
 ## Android
 

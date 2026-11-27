@@ -22,7 +22,7 @@ docs           设计/API/决策/任务/原生方案
 1. **BYOK**：不代登录、不自动建 key；key 不进日志/埋点/崩溃上报/归档/分享。
 2. **跨端归档唯一契约 = Portable v3**：`export_format_version: 3`；扩展放 `x_deepseek_chatbot`；不得在 manifest 写 4。
 3. 官方消费端 App/网页**没有导入入口**；官方侧导入目标是官方 chat-demo / DSH，不要在需求里承诺“导入官方消费端”。
-4. v4-pro 无视觉；web tools 仅 flash；带 tools 时 `reasoning_content`/`signature`/`latest_reminder` 原样回传。
+4. v4-pro 无视觉；DeepSeek 扩展 web tools（`deepseek_*`）仅 flash，专家用标准 `web_search`（decisions §17）；带 tools 时 `reasoning_content`/`signature` 原样回传；`latest_reminder` 仅 flash 可用，pro 不发。
 5. 超上下文是 400：预检 + 压缩 + 降级，不静默截断。
 6. Web 不新增语音通话入口；Android 语音通话为实时连续聆听 + 说话打断，默认关闭深度思考。
 7. 不复制参考工程「鲸鱼」的 AGPL 源码；只可参考架构/模式，新代码保持 MIT（若引入必须登记并整体 AGPL）。
