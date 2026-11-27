@@ -1,0 +1,9 @@
+{
+  "sessions": 1,
+  "mode_id": "create",
+  "create_model": "deepseek-flash",
+  "preset_name": "旧预设",
+  "genre_id": "poetry",
+  "temperature": 0.88,
+  "memory": "旧版记忆"
+}
