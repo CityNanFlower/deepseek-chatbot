@@ -29,7 +29,9 @@
 
 .titleText {
   margin-right: 6px;
-  font: var(--dsw-font-markdown-base);
+  /* 与对话正文同源：随字号档位一起缩放（正文在 markdown.css 用 font-scale 乘算） */
+  font-size: calc(16px * var(--ds-font-scale, 1));
+  line-height: calc(28px * var(--ds-font-scale, 1));
 }
 
 .shimmer {
@@ -143,7 +145,10 @@
   max-width: 100%;
   height: 34px;
   color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-markdown-small);
+  font-family: var(--dsw-font-family);
+  font-weight: 400;
+  font-size: calc(14px * var(--ds-font-scale, 1));
+  line-height: calc(24px * var(--ds-font-scale, 1));
 
   &.clickable {
     width: fit-content;
@@ -178,7 +183,12 @@
     opacity: 1;
   }
 
-  &.clickable:hover,
+  @media (hover: hover) {
+    &.clickable:hover {
+      --search-row-site-logo-color: var(--dsw-alias-interactive-bg-hover);
+    }
+  }
+
   &.active {
     --search-row-site-logo-color: var(--dsw-alias-interactive-bg-hover);
   }
@@ -210,7 +220,10 @@
   max-width: 100%;
   padding: 5px 0;
   color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-markdown-small);
+  font-family: var(--dsw-font-family);
+  font-weight: 400;
+  font-size: calc(14px * var(--ds-font-scale, 1));
+  line-height: calc(24px * var(--ds-font-scale, 1));
 }
 
 .toolIcon {
@@ -313,4 +326,63 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 窄屏思考链 = 复刻版 Android 展示参数：标题 16.75/26 #7D7F85、内容左 24、
+   竖线 1px #E5E5E5 @7.5/top29、圆点 6px #A2A4A6、收起底距 5 */
+@media not all and (min-width: 768px) {
+  .area {
+    margin-bottom: 5px;
+  }
+
+  .title {
+    color: #7d7f85;
+
+    &:hover {
+      color: #7d7f85;
+    }
+  }
+
+  .titleText {
+    font-size: calc(16.75px * var(--ds-font-scale, 1));
+    line-height: calc(26px * var(--ds-font-scale, 1));
+  }
+
+  .content {
+    padding-left: 24px;
+
+    &::after {
+      top: 29px;
+      background-color: #e5e5e5;
+    }
+  }
+
+  .dotInner {
+    width: 6px;
+    height: 6px;
+    animation: none;
+    background-color: #a2a4a6;
+
+    &.inactive {
+      background-color: #a2a4a6;
+    }
+  }
+}
+
+body[data-ds-dark-theme] .area {
+  @media not all and (min-width: 768px) {
+    .title,
+    .title:hover {
+      color: var(--dsw-alias-label-tertiary);
+    }
+
+    .content::after {
+      background-color: var(--dsw-alias-label-dimmed);
+    }
+
+    .dotInner,
+    .dotInner.inactive {
+      background-color: var(--dsw-alias-label-caption);
+    }
+  }
 }

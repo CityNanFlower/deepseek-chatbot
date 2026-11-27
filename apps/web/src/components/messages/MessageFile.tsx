@@ -6,6 +6,7 @@ import { loadFile } from '../../services/chat/db.js'
 import type { FileAttachment } from '../../services/chat/types.js'
 import { IconPhotoErrorFill20, IconRefreshOutline16 } from '../base/icons.js'
 import { Tooltip } from '../base/Tooltip.js'
+import { ImageLightbox } from '../common/ImageLightbox.js'
 import { FileCard } from '../files/FileCard.js'
 import styles from './MessageFile.module.css'
 
@@ -58,6 +59,7 @@ export const MessageFile = ({
   const t = useTranslate()
   const url = useFileUrl(file.id)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const upload = useUploadState(file)
   const uploading = upload?.status === 'uploading'
   const failed = upload?.status === 'error'
@@ -134,17 +136,22 @@ export const MessageFile = ({
       )
     }
 
-    // 正常态：链接到原件
+    // 正常态：点击打开站内全屏预览（对齐 App，不跳走新标签）
     return url ? (
-      <a
-        className={clsx(styles.image, styles.imageThumb)}
-        href={url}
-        target="_blank"
-        rel="noreferrer"
-        title={file.name}
-      >
-        {preview}
-      </a>
+      <>
+        <button
+          type="button"
+          className={clsx(styles.image, styles.imageThumb)}
+          title={file.name}
+          aria-label={t('imagePreview')}
+          onClick={() => setLightboxOpen(true)}
+        >
+          {preview}
+        </button>
+        {lightboxOpen ? (
+          <ImageLightbox src={url} alt={file.name} onClose={() => setLightboxOpen(false)} />
+        ) : null}
+      </>
     ) : (
       // 原件还没加载出来（极短暂）
       <div className={styles.image} />

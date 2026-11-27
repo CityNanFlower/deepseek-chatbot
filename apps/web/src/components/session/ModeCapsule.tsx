@@ -5,14 +5,14 @@ import { CAPSULE_MODE_ORDER, type ModeId } from '../../modes/modes.js'
 import { setWelcomeMode, useWelcomeMode } from '../../modes/welcomeMode.js'
 import { haptic } from '../../services/haptics.js'
 import { useSettings } from '../../services/settings.js'
-import { IconBoltOutline16, IconDiamondOutline16, IconPenOutline16 } from '../base/icons.js'
+import { IconBoltFill16, IconDiamondFill16, IconPenFill16 } from '../base/icons.js'
 import styles from './ModeCapsule.module.css'
 
-/** 卡片图标：专家💎 / 极速⚡ / 创作✍（decisions §5），自绘描边风格与全局一致 */
+/** 卡片图标：专家💎 / 极速⚡ / 创作✍，黄色填充（笔尾蓝），与官方 demo 一致 */
 const MODE_ICONS: Record<ModeId, ReactElement> = {
-  expert: <IconDiamondOutline16 />,
-  chat: <IconBoltOutline16 />,
-  create: <IconPenOutline16 />,
+  expert: <IconDiamondFill16 />,
+  chat: <IconBoltFill16 />,
+  create: <IconPenFill16 />,
 }
 
 /** 卡片全名带「模式」二字 */

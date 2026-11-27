@@ -1,6 +1,6 @@
 /**
  * 上下文预算档位（decisions §6/§10.1）。
- * 用户可在「设置 → 开发者工具 → 上下文管理器」切换；默认日常档。
+ * 用户可在「设置 → 开发者工具 → 上下文与记忆」切换；默认日常档。
  */
 export type ContextBudgetId = 'conservative' | 'daily' | 'large'
 

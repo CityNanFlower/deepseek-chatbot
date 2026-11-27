@@ -119,7 +119,7 @@ export const dialogueBudgetFor = (systemTokens: number, limits: ContextLimits): 
     Math.max(8_000, limits.softLimit - limits.outputReserve - systemTokens)
   )
 
-/** 当前会话的预算分析，供上下文管理器 UI 展示；发送时按同一套规则裁剪 */
+/** 当前会话的预算分析，供上下文与记忆 UI 展示；发送时按同一套规则裁剪 */
 export const analyzeSessionContext = (
   session: Session,
   budgetId: ContextBudgetId = DEFAULT_CONTEXT_BUDGET

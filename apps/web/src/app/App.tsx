@@ -7,6 +7,7 @@ import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport
 import {
   bindChatPersistence,
   initChat,
+  newChat,
   retrySaveSessions,
   selectSession,
   useChatStore,
@@ -19,7 +20,6 @@ import { Welcome } from '../components/session/Welcome.js'
 import { ensureApiKey } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
 import { ShareSelect } from '../components/share/ShareSelect.js'
-import { VoiceCallOverlay } from '../components/voiceCall/VoiceCallOverlay.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
@@ -60,23 +60,33 @@ export const App = () => {
   const activeId = useChatStore((state) => state.activeId)
   const mobileSiderOpen = useMobileSider((state) => state.open)
   // 桌面收展：宽度槽常驻做宽度过渡，Sider 与收起态交叉挂载淡入淡出
-  const expandedSider = usePresence(!siderCollapsed, 280)
-  const collapsedSider = usePresence(siderCollapsed, 280)
+  const expandedSider = usePresence(!siderCollapsed, 300)
+  const collapsedSider = usePresence(siderCollapsed, 300)
 
   usePreventPageScroll(isMobile)
   useSiderSwipe(isMobile)
   // 全局快捷键（Esc=返回上一级）；浮层通过 pushEscLayer 分层注册
   useEffect(bindEscShortcuts, [])
+  // 官方 Ctrl/⌘ + J 新对话
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j') {
+        event.preventDefault()
+        newChat()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
   useEffect(() => {
-    // 字体大小全局生效（仅移动端缩放；桌面字号来自官方 demo 保持不动）：
-    // html 级 zoom，对话/侧栏/设置等全部界面文字与图标等比
-    const effective = isMobile ? (fontSizeFollowSystem ? STANDARD_FONT_SCALE : fontSizeScale) : 1
+    // 字体大小全局生效（桌面与移动端一致）：--ds-font-scale 驱动文字/图标等比缩放
+    const effective = fontSizeFollowSystem ? STANDARD_FONT_SCALE : fontSizeScale
     document.documentElement.style.setProperty('--ds-font-scale', String(effective))
-  }, [fontSizeScale, fontSizeFollowSystem, isMobile])
+  }, [fontSizeScale, fontSizeFollowSystem])
 
   // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
   useEffect(() => onUploadNotice(showToast), [])
@@ -106,7 +116,7 @@ export const App = () => {
           </div>
         )}
         <main
-          className={clsx(styles.main, isMobile && mobileSiderOpen && styles.mainPushed)}
+          className={styles.main}
           onClick={isMobile && mobileSiderOpen ? closeMobileSider : undefined}
         >
           {saveError ? (
@@ -165,7 +175,6 @@ export const App = () => {
       </div>
       <SettingsDialog />
       <ShareSelect />
-      <VoiceCallOverlay />
       <Toast />
     </>
   )

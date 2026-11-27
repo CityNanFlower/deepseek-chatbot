@@ -4,6 +4,7 @@ import { memo, useState } from 'react'
 import {
   IconDislikeOutline16,
   IconLikeOutline16,
+  IconQuotaOutline16,
   IconRefreshOutline16,
   IconShareOutline16,
   IconWarningOutline16,
@@ -14,11 +15,13 @@ import { formatCompactTokens, usageInputTokens } from '../../utils/tokens.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { setFeedback, useFeedback } from '../../services/chat/feedback.js'
 import { canContinueReply } from '../../services/chat/reply.js'
-import { continueReply, regenerateReply } from '../../services/chat/store.js'
+import { continueReply, regenerateReply, useChatStore } from '../../services/chat/store.js'
 import { openShareSelect } from '../share/shareSelectState.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import { openSettings } from '../settings/settingsDialogState.js'
+import { FeedbackSheet } from './FeedbackSheet.js'
+import { UsageSheet } from './UsageSheet.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
 import { Markdown } from '../markdown/Markdown.js'
@@ -61,9 +64,14 @@ export const AssistantMessage = memo(function AssistantMessage({
   const isMobile = useIsMobile()
   const contextManagerEnabled = useSettings((state) => state.contextManagerEnabled)
   const [tokenPeek, setTokenPeek] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [usageOpen, setUsageOpen] = useState(false)
+  const session = useChatStore((state) =>
+    Object.hasOwn(state.sessionCache, sessionId) ? state.sessionCache[sessionId] : undefined
+  )
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
-  const feedback = useFeedback((state) => state.ratings[message.id])
+  const feedback = useFeedback((state) => state.ratings[message.id])?.value
   const notice = streaming ? null : describeReply(message)
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
@@ -209,6 +217,17 @@ export const AssistantMessage = memo(function AssistantMessage({
             <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
             <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
               {copyText ? <CopyButton text={copyText} /> : null}
+              {/* 官方操作行顺序：复制 → 重新生成 → 喜欢 → 不喜欢 → 朗读 → 分享 */}
+              <IconButton
+                icon={<IconRefreshOutline16 />}
+                tooltip={t('regenerate')}
+                tooltipPlacement="bottom"
+                disabled={busy || refused}
+                onClick={() => {
+                  stopReadAloud()
+                  regenerateReply(sessionId, message.id)
+                }}
+              />
               <IconButton
                 icon={<IconLikeOutline16 />}
                 tooltip={t('messageLike')}
@@ -223,8 +242,19 @@ export const AssistantMessage = memo(function AssistantMessage({
                 tooltipPlacement="bottom"
                 aria-pressed={feedback === 'dislike'}
                 className={feedback === 'dislike' ? styles.feedbackOn : undefined}
-                onClick={() => setFeedback(message.id, 'dislike')}
+                onClick={() => {
+                  if (feedback === 'dislike') {
+                    // 再次点击取消
+                    setFeedback(message.id, 'dislike')
+                    return
+                  }
+                  setFeedback(message.id, 'dislike', { sessionId })
+                  setFeedbackOpen(true)
+                }}
               />
+              {responseText && !refused ? (
+                <ReadAloudButton messageId={message.id} text={responseText} />
+              ) : null}
               <IconButton
                 icon={<IconShareOutline16 />}
                 tooltip={t('share')}
@@ -232,25 +262,36 @@ export const AssistantMessage = memo(function AssistantMessage({
                 disabled={refused || !responseText}
                 onClick={() => openShareSelect(sessionId, message.id)}
               />
-              {responseText && !refused ? (
-                <ReadAloudButton messageId={message.id} text={responseText} />
+              {message.usage ? (
+                <IconButton
+                  icon={<IconQuotaOutline16 />}
+                  tooltip={t('usageButton')}
+                  tooltipPlacement="bottom"
+                  onClick={() => setUsageOpen(true)}
+                />
               ) : null}
-              <IconButton
-                className={styles.regenerate}
-                icon={<IconRefreshOutline16 />}
-                tooltip={t('regenerate')}
-                tooltipPlacement="bottom"
-                disabled={busy || refused}
-                onClick={() => {
-                  stopReadAloud()
-                  regenerateReply(sessionId, message.id)
-                }}
-              />
             </div>
           </div>
           {showTokens ? <div className={styles.tokenRow}>{tokenLabel}</div> : null}
         </div>
       )}
+      <FeedbackSheet
+        open={feedbackOpen}
+        messageId={message.id}
+        sessionId={sessionId}
+        model={message.model ?? 'deepseek-flash'}
+        createdAt={message.createdAt}
+        text={responseText ?? ''}
+        onClose={() => setFeedbackOpen(false)}
+      />
+      {session ? (
+        <UsageSheet
+          open={usageOpen}
+          message={message}
+          session={session}
+          onClose={() => setUsageOpen(false)}
+        />
+      ) : null}
     </div>
   )
 })

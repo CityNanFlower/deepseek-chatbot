@@ -14,7 +14,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  /* 官方字标右侧图标组间距 18 */
+  gap: 18px;
   box-sizing: border-box;
   height: 48px;
   margin-bottom: 16px;
@@ -40,6 +41,13 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* 官方品牌字标：143×23，蓝色鲸鱼 + deepseek 小写字标 */
+.wordmark {
+  display: block;
+  width: 143px;
+  height: 23px;
 }
 
 .appName {
@@ -138,7 +146,35 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  margin: 10px 0 12px;
+  /* 右边界与分组头「多选」按钮右侧对齐（列内边距 12 + 10） */
+  margin: 14px 10px 12px;
+}
+
+/* 全屏搜索时出现在搜索框左侧的返回键：宽度+透明度+位移三重过渡 */
+.searchBackSlot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  transition:
+    width 0.25s ease,
+    opacity 0.2s ease;
+}
+
+.searchBackSlot > * {
+  transition: transform 0.25s ease;
+}
+
+.searchBackSlotHidden {
+  width: 0;
+  opacity: 0;
+}
+
+.searchBackSlotHidden > * {
+  transform: translateX(-8px);
 }
 
 .searchSlot {
@@ -233,6 +269,7 @@
   justify-content: center;
   flex-shrink: 0;
   box-sizing: border-box;
+  /* 官方新对话药丸与内容列同宽（237） */
   width: 100%;
   height: 40px;
   padding: 0 16px;
@@ -256,6 +293,26 @@
       0 4px 4px 0 rgba(72, 104, 178, 0.04),
       0 -3px 4px 0 rgba(72, 104, 178, 0.04),
       0 6px 6px 0 rgba(106, 111, 117, 0.1);
+  }
+
+  /* 官方快捷键提示：hover 时在右侧淡入（Windows/Linux 显示 Ctrl + J） */
+  &::after {
+    content: 'Ctrl + J';
+    position: absolute;
+    top: 50%;
+    right: 11px;
+    transform: translateY(-50%);
+    color: var(--dsw-alias-label-caption);
+    font-size: var(--ds-fs-14);
+    font-weight: 400;
+    line-height: 22px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  &:hover::after {
+    opacity: 1;
   }
 
   [data-ds-dark-theme] & {
@@ -311,6 +368,25 @@
   color: var(--dsw-alias-label-tertiary);
   background-color: var(--dsw-specific-sidebar-fill);
   user-select: none;
+}
+
+/* 时间线行下方的边缘过渡：会话从标题下滚过时渐隐（收窄，不盖住首个标题）；
+   列表在顶部时不启用，向下滚动后生效 */
+.sectionHeader::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 100%;
+  height: 12px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--dsw-specific-sidebar-fill), transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.listScrolled .sectionHeader::after {
+  opacity: 1;
 }
 
 .bottom {
@@ -411,11 +487,6 @@
 
 .searchAnchor {
   display: inline-flex;
-}
-
-/* 展开态顶栏图标间距拉大一点，对齐官方（仅展开态，不影响收起态等距） */
-.top .searchAnchor {
-  margin-right: 12px;
 }
 
 .selectBar {
@@ -645,89 +716,141 @@
   }
 }
 
+/* 官方移动端：遮罩（rgba(0,0,0,.4)，0.3s）+ 261px 抽屉自左滑入，主页面不位移 */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 800;
+  background: rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.scrimOpen {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .drawer {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  z-index: 800;
-  width: var(--mobile-sider-width, 300px);
+  z-index: 801;
+  width: var(--mobile-sider-width, 261px);
+  overflow: hidden;
+  background: var(--dsw-specific-sidebar-fill);
   transform: translateX(-100%);
   visibility: hidden;
   transition:
-    transform 0.28s ease,
-    width 0.28s ease,
-    visibility 0s linear 0.28s;
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0.3s;
 }
 
 .drawerOpen {
   transform: none;
   visibility: visible;
-  box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);
   transition:
-    transform 0.28s ease,
-    width 0.28s ease;
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* 全屏搜索：抽屉原地扩到整屏（官方搜索为全屏页） */
 .drawerSearch {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 900;
-  width: 100%;
-  height: 100%;
-  transform: none;
-  visibility: visible;
-  box-shadow: none;
-  transition:
-    width 0.28s ease,
-    transform 0.28s ease;
+  width: 100vw;
 }
 
 .mobile {
   width: 100%;
   max-width: none;
+  border-right: none;
+
+  /* 全屏搜索页的输入行：高 60、无边框、底部细线（官方搜索 modal） */
+  .searchHeader {
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 12px 12px 12px 8px;
+    border-bottom: 1px solid var(--dsw-alias-border-l1);
+  }
 
   .searchBox {
     flex: 1;
     min-width: 0;
-    height: 44px;
-    margin: 0;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
   }
 
   .searchInput {
     font-size: var(--ds-fs-16);
+    line-height: 24px;
+  }
+
+  .searchIcon {
+    margin-right: 2px;
   }
 
   .listWrap {
     margin-top: 8px;
   }
 
+  /* 官方移动端新对话按钮同为 40 高 */
+  .newChat {
+    height: 40px;
+  }
+
   .sectionHeader {
-    padding: 4px 10px 3px;
-    font-size: var(--ds-fs-14);
+    padding: 2px 10px;
+    font-size: var(--ds-fs-12);
     line-height: 18px;
   }
 
   .bottom {
+    position: relative;
     height: auto;
     padding: 12px 0;
   }
 
+  /* 用户 tab 与会话列表之间的渐隐过渡层（官方为纯渐变，无毛玻璃） */
+  .bottom::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -44px;
+    height: 44px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--dsw-specific-sidebar-fill) 85%);
+  }
+
   .userTab {
-    padding: 9px 10px;
+    padding: 6px 2px 6px 6px;
   }
 
   .userAvatar {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
+    background: var(--dsw-alias-bg-skeleton);
+    color: var(--dsw-alias-label-tertiary);
     font-size: var(--ds-fs-16);
+    font-weight: 500;
   }
 
   .userName {
-    margin-left: 10px;
-    font-size: var(--ds-fs-16);
+    margin-left: 8px;
+    font-size: var(--ds-fs-14);
     line-height: 22px;
+    color: var(--dsw-alias-label-secondary);
+  }
+
+  .userMore {
+    margin-right: 8px;
+    color: var(--dsw-alias-label-tertiary);
   }
 
   .userMore svg {

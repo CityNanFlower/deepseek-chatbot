@@ -42,7 +42,7 @@ const describeCompactError = (error: unknown): TranslationMessage => {
 }
 
 /**
- * 上下文管理器（#5，设置 → 开发者工具）：
+ * 上下文与记忆（#5，设置 → 开发者工具）：
  * - 总开关：开启后才显示 token 消耗/输入框状态卡，并按预算裁剪、注入长期记忆；
  * - 预算档位（保守/日常/大窗口）与自动整理记忆；
  * - 即使没有活动会话，也可以按会话列表查看上下文占用与记忆；
@@ -132,103 +132,106 @@ export const ContextManager = () => {
 
   return (
     <div className={clsx(styles.root, isMobile && styles.rootMobile)}>
-      <section className={styles.section}>
-        <div className={styles.header}>
-          <span className={styles.title}>{t('contextManagerEnabled')}</span>
-          <Switch
-            on={enabled}
-            onChange={(value) => {
-              haptic(value ? 'success' : 'warning')
-              setContextManagerEnabled(value)
-            }}
-            ariaLabel={t('contextManagerEnabled')}
-          />
-        </div>
-        <div className={styles.meta}>{t('contextManagerEnabledDesc')}</div>
-        {enabled ? null : <div className={styles.infoNote}>{t('contextManagerDisabledNote')}</div>}
-        <div className={styles.inlineRow}>
-          <span className={styles.inlineLabel}>{t('contextManagerAutoMemory')}</span>
-          <Switch
-            on={autoMemory}
-            onChange={setAutoMemory}
-            ariaLabel={t('contextManagerAutoMemory')}
-          />
-        </div>
-        <div className={styles.meta}>{t('contextManagerAutoMemoryDesc')}</div>
-        <div className={styles.meta}>
-          {t(autoMemory ? 'contextManagerAutoMemoryOn' : 'contextManagerAutoMemoryOff')}
-        </div>
-      </section>
-
-      <section className={styles.section}>
-        <div className={styles.header}>
-          <span className={styles.title}>{t('contextManagerBudgetProfile')}</span>
-          <span className={styles.value}>{t(CONTEXT_BUDGET_DESC_KEYS[contextBudget])}</span>
-        </div>
-        <div
-          className={styles.segments}
-          role="radiogroup"
-          aria-label={t('contextManagerBudgetProfile')}
-        >
-          {CONTEXT_BUDGET_OPTIONS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={contextBudget === id}
-              className={clsx(styles.segment, contextBudget === id && styles.segmentOn)}
-              onClick={() => {
-                if (contextBudget !== id) {
-                  haptic('select')
-                  setContextBudget(id)
-                }
+      <>
+        <section className={styles.section}>
+          <div className={styles.header}>
+            <span className={styles.title}>{t('contextManagerEnabled')}</span>
+            <Switch
+              on={enabled}
+              onChange={(value) => {
+                haptic(value ? 'success' : 'warning')
+                setContextManagerEnabled(value)
               }}
-            >
-              <span className={styles.segmentName}>{t(CONTEXT_BUDGET_NAME_KEYS[id])}</span>
-              <span className={styles.segmentDesc}>{t(CONTEXT_BUDGET_DESC_KEYS[id])}</span>
-            </button>
-          ))}
-        </div>
-        <div className={styles.meta}>{t('contextManagerBudgetHint')}</div>
-      </section>
+              ariaLabel={t('contextManagerEnabled')}
+            />
+          </div>
+          <div className={styles.meta}>{t('contextManagerEnabledDesc')}</div>
+          {enabled ? null : (
+            <div className={styles.infoNote}>{t('contextManagerDisabledNote')}</div>
+          )}
+          <div className={styles.inlineRow}>
+            <span className={styles.inlineLabel}>{t('contextManagerAutoMemory')}</span>
+            <Switch
+              on={autoMemory}
+              onChange={setAutoMemory}
+              ariaLabel={t('contextManagerAutoMemory')}
+            />
+          </div>
+          <div className={styles.meta}>{t('contextManagerAutoMemoryDesc')}</div>
+          <div className={styles.meta}>
+            {t(autoMemory ? 'contextManagerAutoMemoryOn' : 'contextManagerAutoMemoryOff')}
+          </div>
+        </section>
 
-      <section className={styles.section}>
-        <div className={styles.header}>
-          <span className={styles.title}>{t('contextManagerSessions')}</span>
-        </div>
-        {sessions.length === 0 ? (
-          <div className={styles.meta}>{t('contextManagerEmpty')}</div>
-        ) : (
-          <div className={styles.sessionList}>
-            {sessions.map((item) => (
+        <section className={styles.section}>
+          <div className={styles.header}>
+            <span className={styles.title}>{t('contextManagerBudgetProfile')}</span>
+            <span className={styles.value}>{t(CONTEXT_BUDGET_DESC_KEYS[contextBudget])}</span>
+          </div>
+          <div
+            className={styles.segments}
+            role="radiogroup"
+            aria-label={t('contextManagerBudgetProfile')}
+          >
+            {CONTEXT_BUDGET_OPTIONS.map((id) => (
               <button
-                key={item.id}
+                key={id}
                 type="button"
-                className={clsx(styles.sessionRow, item.id === selectedId && styles.sessionRowOn)}
-                onClick={() => pickSession(item.id)}
+                role="radio"
+                aria-checked={contextBudget === id}
+                className={clsx(styles.segment, contextBudget === id && styles.segmentOn)}
+                onClick={() => {
+                  if (contextBudget !== id) {
+                    haptic('select')
+                    setContextBudget(id)
+                  }
+                }}
               >
-                <span className={styles.sessionTitle}>{item.title || t('untitledChat')}</span>
-                <span className={styles.sessionMeta}>
-                  {item.id === selectedId && usage
-                    ? t('contextManagerSessionMeta', {
-                        rounds: usage.plan.totalRounds,
-                        tokens: formatCompactTokens(usage.contentTokens),
-                      })
-                    : item.pinned
-                      ? t('sessionHistoryPinnedLabel')
-                      : ''}
-                </span>
+                <span className={styles.segmentName}>{t(CONTEXT_BUDGET_NAME_KEYS[id])}</span>
+                <span className={styles.segmentDesc}>{t(CONTEXT_BUDGET_DESC_KEYS[id])}</span>
               </button>
             ))}
           </div>
-        )}
-        {selectedId && !session ? (
-          <div className={styles.meta}>
-            {loadErrors[selectedId] ? t('sessionLoadFailed') : t('contextManagerSessionLoading')}
-          </div>
-        ) : null}
-      </section>
+          <div className={styles.meta}>{t('contextManagerBudgetHint')}</div>
+        </section>
 
+        <section className={styles.section}>
+          <div className={styles.header}>
+            <span className={styles.title}>{t('contextManagerSessions')}</span>
+          </div>
+          {sessions.length === 0 ? (
+            <div className={styles.meta}>{t('contextManagerEmpty')}</div>
+          ) : (
+            <div className={styles.sessionList}>
+              {sessions.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={clsx(styles.sessionRow, item.id === selectedId && styles.sessionRowOn)}
+                  onClick={() => pickSession(item.id)}
+                >
+                  <span className={styles.sessionTitle}>{item.title || t('untitledChat')}</span>
+                  <span className={styles.sessionMeta}>
+                    {item.id === selectedId && usage
+                      ? t('contextManagerSessionMeta', {
+                          rounds: usage.plan.totalRounds,
+                          tokens: formatCompactTokens(usage.contentTokens),
+                        })
+                      : item.pinned
+                        ? t('sessionHistoryPinnedLabel')
+                        : ''}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {selectedId && !session ? (
+            <div className={styles.meta}>
+              {loadErrors[selectedId] ? t('sessionLoadFailed') : t('contextManagerSessionLoading')}
+            </div>
+          ) : null}
+        </section>
+      </>
       {session && usage ? (
         <>
           <section className={styles.section}>
@@ -294,7 +297,10 @@ export const ContextManager = () => {
               </div>
             ) : null}
           </section>
-
+        </>
+      ) : null}
+      {session ? (
+        <>
           <section className={styles.section}>
             <div className={styles.header}>
               <span className={styles.title}>{t('contextManagerMemory')}</span>

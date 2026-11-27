@@ -47,10 +47,12 @@ type Settings = {
   haptics: boolean
   /** 上下文预算档位：保守 32K/10 轮、日常 64K/20 轮、大窗口 128K/30 轮 */
   contextBudget: ContextBudgetId
-  /** 上下文管理器总开关：关闭后不做预算裁剪/记忆注入，也不显示 token 信息 */
+  /** 上下文与记忆总开关：关闭后不做预算裁剪/记忆注入，也不显示 token 信息 */
   contextManagerEnabled: boolean
   /** 自动整理长期记忆：上下文被裁剪或接近阈值时，回答完成后自动摘要（产生额外 token） */
   autoMemory: boolean
+  /** 未成年人模式：按出生年月验证后开启/关闭（仅本机保存） */
+  minorMode: boolean
 }
 
 const KEYS = {
@@ -72,6 +74,7 @@ const KEYS = {
   createModelTier: 'chat-demo:create-model-tier',
   showModeSelector: 'chat-demo:show-mode-selector',
   haptics: 'chat-demo:haptics',
+  minorMode: 'chat-demo:minor-mode',
   contextBudget: 'chat-demo:context-budget',
   contextManagerEnabled: 'chat-demo:context-manager-enabled',
   autoMemory: 'chat-demo:auto-memory',
@@ -110,13 +113,13 @@ const initialLocale = (): LocaleSetting => {
 }
 
 /**
- * 消息字体缩放档位（共 7 档）：标准以下 2 档、标准档、标准以上 4 档。
- * 标准档（第三档）= 0.9（比 demo 原值再小一档，用户指定）；
- * 跟随系统 = 同标准档；桌面端不应用缩放（恒 1.0，保持 demo 原值）。
+ * 消息字体缩放档位（共 7 档）：与官方 Android 420dpi 密度表换算的
+ * 相对标准档比例一致 [0.85, 0.9, 1, 1.05, 1.1, 1.32, 1.485]。
+ * 标准档（第三档）= 1.0（即 demo 原值 16/28）；跟随系统 = 标准档（Web 无法读取系统字号）。
  */
-export const FONT_SCALES = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3] as const
+export const FONT_SCALES = [0.85, 0.9, 1, 1.05, 1.1, 1.32, 1.485] as const
 export const STANDARD_FONT_INDEX = 2
-/** 标准档缩放值（0.9 = demo 原值再小一档） */
+/** 标准档缩放值（1.0 = demo 原值） */
 export const STANDARD_FONT_SCALE = FONT_SCALES[STANDARD_FONT_INDEX]
 
 const initialFontSizeScale = (): number => {
@@ -192,10 +195,11 @@ export const useSettings = create<Settings>(() => ({
   haptics: read(KEYS.haptics) !== 'false',
   // 上下文预算默认日常档（64K / 20 轮）
   contextBudget: initialContextBudget(),
-  // 上下文管理器默认关闭：开启后才显示 token 消耗、做预算裁剪与记忆注入
+  // 上下文与记忆默认关闭：开启后才显示 token 消耗、做预算裁剪与记忆注入
   contextManagerEnabled: read(KEYS.contextManagerEnabled) === 'true',
   // 自动整理记忆默认关闭（会产生额外 token 消耗）
   autoMemory: read(KEYS.autoMemory) === 'true',
+  minorMode: read(KEYS.minorMode) === 'true',
 }))
 
 export const setLocale = (locale: LocaleSetting) => {
@@ -283,6 +287,11 @@ export const setCreateModelTier = (tier: CreateModelTier) => {
 export const setShowModeSelector = (value: boolean) => {
   write(KEYS.showModeSelector, String(value))
   useSettings.setState({ showModeSelector: value })
+}
+
+export const setMinorMode = (value: boolean) => {
+  write(KEYS.minorMode, value ? 'true' : null)
+  useSettings.setState({ minorMode: value })
 }
 
 export const setHaptics = (value: boolean) => {

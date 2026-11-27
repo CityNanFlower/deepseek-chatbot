@@ -4,6 +4,8 @@
   display: flex;
 }
 
+/* 官方欢迎页版式：内容列 840（左右 32）→ 输入卡 776；整块垂直居中，
+   问候行（鲸鱼 34×25 + 24/32 文字）→（模式胶囊 14+56）→ 21px → 输入卡。 */
 .welcome {
   display: flex;
   flex-direction: column;
@@ -14,18 +16,85 @@
   max-width: var(--message-list-max-width);
   margin: auto;
   padding: 0 32px 64px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.welcome::-webkit-scrollbar {
+  display: none;
 }
 
 .hero {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 0;
   margin-bottom: 21px;
+}
+
+/* 问候行：官方鲸鱼图标 + 24/32 文字，同一水平线 */
+.greetingRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+
+.whale {
+  display: block;
+  flex-shrink: 0;
+  width: 34px;
+  height: 25px;
+  margin-right: 10px;
+  object-fit: contain;
+  animation: bob 3.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .whale {
+    animation: none;
+  }
+}
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-2px);
+  }
 }
 
 .capsuleSlot {
   margin-top: 14px;
+}
+
+/* 输入区容器：创作工具条绝对定位在其上方，不占布局 */
+.inputArea {
+  position: relative;
+  width: 100%;
+}
+
+.createToolbarSlot {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  animation: toolbarIn 0.22s ease both;
+}
+
+@keyframes toolbarIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .greeting {
@@ -39,11 +108,9 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* 窄屏只缩字号，任何宽度都不降字重（保持 600 加粗） */
-@media (max-width: 439px) {
-  .greeting {
-    font-size: var(--ds-fs-20);
-    line-height: 28px;
+@media not all and (min-width: 1024px) {
+  .welcome {
+    max-width: var(--message-list-max-width);
   }
 }
 
@@ -55,44 +122,30 @@
   .welcome {
     flex: 1;
     min-height: 0;
-    justify-content: flex-start;
-    overflow-y: auto;
     max-width: none;
     margin: 0;
-    padding: 0 16px env(safe-area-inset-bottom);
+    padding: 0 32px max(64px, env(safe-area-inset-bottom));
   }
 
   .hero {
     flex-shrink: 0;
-    margin: auto 0;
   }
 
   .greeting {
     flex-shrink: 0;
   }
+}
 
-  .caveat {
-    flex-shrink: 0;
-    box-sizing: border-box;
-    width: 100%;
-    max-height: 28px;
-    padding: 6px 0;
-    overflow: hidden;
-    font-size: var(--ds-fs-11);
-    line-height: 16px;
-    text-align: center;
-    color: var(--dsw-alias-label-tertiary);
-    opacity: 0.6;
-    user-select: none;
-    transition:
-      max-height 0.24s ease,
-      padding 0.24s ease,
-      opacity 0.18s ease;
+/* 官方 <440：问候语缩为 20/500/28，鲸鱼 scale(.88) */
+@media not all and (min-width: 440px) {
+  .greeting {
+    font-size: var(--ds-fs-20);
+    line-height: 28px;
+    font-weight: 500;
   }
 
-  .caveatHidden {
-    max-height: 0;
-    padding: 0;
-    opacity: 0;
+  .whale {
+    width: 30px;
+    height: 22px;
   }
 }

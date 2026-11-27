@@ -114,19 +114,22 @@
   transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
-.alwaysShow {
-  opacity: 1;
+/* 触屏没有 hover：历史回答的操作行常显，避免旧消息无法复制/朗读/重新生成 */
+@media not all and (min-width: 768px) {
+  .actions {
+    opacity: 1;
+  }
 }
 
-.regenerate {
-  margin-left: auto;
+.alwaysShow {
+  opacity: 1;
 }
 
 .feedbackOn {
   color: var(--dsw-alias-brand-text);
 }
 
-/* 上下文管理器：动作行下方的 token 消耗（灰色小字；不挤占操作按钮） */
+/* 上下文与记忆：动作行下方的 token 消耗（灰色小字；不挤占操作按钮） */
 .tokenRow {
   padding: 4px 6px 0;
   color: var(--dsw-alias-label-tertiary);
@@ -146,7 +149,10 @@
   border: 1px solid var(--dsw-alias-border-l2);
   background-color: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
-  font: var(--dsw-font-markdown-small);
+  font-family: var(--dsw-font-family);
+  font-weight: 400;
+  font-size: calc(14px * var(--ds-font-scale, 1));
+  line-height: calc(24px * var(--ds-font-scale, 1));
   cursor: pointer;
   user-select: none;
   transition: background-color 0.3s;
@@ -159,7 +165,13 @@
     margin-left: 6px;
   }
 
-  &:hover,
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--dsw-alias-interactive-bg-hover);
+      --search-row-site-logo-color: var(--dsw-alias-interactive-bg-hover);
+    }
+  }
+
   &.summaryActive {
     background-color: var(--dsw-alias-interactive-bg-hover);
     --search-row-site-logo-color: var(--dsw-alias-interactive-bg-hover);

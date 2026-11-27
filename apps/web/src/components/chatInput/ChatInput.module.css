@@ -1,8 +1,8 @@
 .wrapper {
-  --line-height: 24px;
+  --line-height: calc(24px * var(--ds-font-scale, 1));
   --input-padding-top: 12px;
-  /* 悬浮感细边框：浅色灰偏暗、深色银偏亮；分割线同色 */
-  --composer-border: rgba(0, 0, 0, 0.12);
+  /* 官方输入卡描边：浅色 rgba(0,0,0,.1)，深色 rgba(255,255,255,.06) */
+  --composer-border: var(--dsw-alias-border-l2-darkmode-thin);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -14,10 +14,6 @@
   border: 1px solid var(--composer-border);
   background: var(--dsw-specific-input-major);
   overflow: hidden;
-}
-
-[data-ds-dark-theme] .wrapper {
-  --composer-border: rgba(255, 255, 255, 0.24);
 }
 
 .session {
@@ -317,6 +313,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
+  /* 官方 ds-toggle-button--m：高 34、内边距 0 12、圆角 18、13/500 */
   height: 34px;
   padding: 0 12px;
   border-radius: 18px;
@@ -332,9 +329,12 @@
   user-select: none;
   transition-property: border, background;
   transition-duration: 0.2s;
+  transition-timing-function: ease;
 
-  &:hover:not(:disabled) {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background-color: var(--dsw-alias-interactive-bg-hover);
+    }
   }
 
   &:disabled {
@@ -347,8 +347,10 @@
     color: var(--dsw-alias-brand-text);
     border-color: var(--dsw-alias-button-ghost-active-border);
 
-    &:hover {
-      background-color: var(--dsw-alias-button-ghost-active-hover);
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--dsw-alias-button-ghost-active-hover);
+      }
     }
   }
 
@@ -399,8 +401,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -412,10 +414,10 @@
   -webkit-user-select: none;
   transition: color 0.2s ease;
 
-  /* 加号/语音图标：基准缩小一号、随字体档位缩放、描边减弱 */
+  /* 加号/语音图标：与官方 20px 图标同档、随字体档位缩放、描边减弱 */
   svg {
-    width: calc(24px * var(--ds-font-scale, 1));
-    height: calc(24px * var(--ds-font-scale, 1));
+    width: calc(22px * var(--ds-font-scale, 1));
+    height: calc(22px * var(--ds-font-scale, 1));
     transition: transform 0.2s ease;
   }
 
@@ -434,9 +436,9 @@
   }
 }
 
-/* 面板展开时加号旋转 45° 成关闭叉 */
-.circleButtonOpen svg {
-  transform: rotate(45deg);
+/* 面板展开时曲别针高亮（官方移动端附件入口） */
+.circleButtonActive {
+  color: var(--dsw-alias-brand-text);
 }
 
 /* 附件面板：输入框下方的一片区域（无外卡片），内嵌最近图片与三张入口卡片 */
@@ -461,8 +463,9 @@
 .attachPanel {
   box-sizing: border-box;
   width: 100%;
-  margin-top: 12px;
-  padding-bottom: 12px;
+  margin-top: 0;
+  padding: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
   animation: attachIn 0.18s ease both;
 }
 
@@ -642,7 +645,7 @@
   height: 34px;
   padding: 2px;
   box-sizing: border-box;
-  border-radius: 18px;
+  border-radius: 17px;
   border: 1px solid var(--dsw-alias-border-l2);
 }
 

@@ -188,8 +188,9 @@ export const IconLinkOutline14 = () => (
 
 export const IconMenuOutline20 = () => (
   <svg width={20} height={20} viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M17.2027 4.90034V6.43655H2.79724V4.90034H17.2027Z" fill="currentColor" />
-    <path d="M10.9603 13.0634V14.5996H2.79724V13.0634H10.9603Z" fill="currentColor" />
+    {/* 参考官方 demo：两道横线适当拉长（左对齐） */}
+    <path d="M18.6 4.7V6.5H1.4V4.7H18.6Z" fill="currentColor" />
+    <path d="M11.9 12.9V14.7H1.4V12.9H11.9Z" fill="currentColor" />
   </svg>
 )
 
@@ -214,25 +215,17 @@ export const IconPhoneOutline20 = () => (
 /** 震动反馈（设置行图标）：手机 + 两侧振动波 */
 export const IconVibrateOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <rect
-      x="5.6"
-      y="2.4"
-      width="4.8"
-      height="11.2"
-      rx="1.2"
-      stroke="currentColor"
-      strokeWidth={1.3}
-    />
+    <rect x="4.7" y="2" width="6.6" height="12" rx="1.5" stroke="currentColor" strokeWidth={1.5} />
     <path
-      d="M3.2 5.2v5.6M12.8 5.2v5.6"
+      d="M2.2 4.8v6.4M13.8 4.8v6.4"
       stroke="currentColor"
-      strokeWidth={1.3}
+      strokeWidth={1.5}
       strokeLinecap="round"
     />
     <path
-      d="M1.3 6.6v2.8M14.7 6.6v2.8"
+      d="M0.8 6.4v3.2M15.2 6.4v3.2"
       stroke="currentColor"
-      strokeWidth={1.3}
+      strokeWidth={1.5}
       strokeLinecap="round"
       opacity={0.55}
     />
@@ -818,6 +811,19 @@ export const IconBoltOutline16 = () => (
   </svg>
 )
 
+/** 模式胶囊专用：黄色填充闪电（参考官方 demo） */
+export const IconBoltFill16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M9.1 1.7L3.7 8.9H7.4L6.7 14.3L12.3 7.1H8.6L9.1 1.7Z"
+      fill="#FFB700"
+      stroke="#FFB700"
+      strokeWidth={1}
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
 export const IconDiamondOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path
@@ -828,6 +834,27 @@ export const IconDiamondOutline16 = () => (
     />
     <path d="M2 6H14" stroke="currentColor" strokeWidth={1.2} />
     <path d="M5.8 6L8 13.2L10.2 6" stroke="currentColor" strokeWidth={1.2} strokeLinejoin="round" />
+  </svg>
+)
+
+/** 模式胶囊专用：黄色填充钻石 + 白色切面线（参考官方 demo） */
+export const IconDiamondFill16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M4.6 2.5H11.4L14 6L8 13.5L2 6L4.6 2.5Z"
+      fill="#FFB700"
+      stroke="#FFB700"
+      strokeWidth={1}
+      strokeLinejoin="round"
+    />
+    <path d="M2 6H14" stroke="#FFF3DC" strokeWidth={1.1} />
+    <path d="M5.8 6L8 13.2L10.2 6" stroke="#FFF3DC" strokeWidth={1.1} strokeLinejoin="round" />
+    <path
+      d="M4.6 2.5L5.8 6M11.4 2.5L10.2 6"
+      stroke="#FFF3DC"
+      strokeWidth={1.1}
+      strokeLinejoin="round"
+    />
   </svg>
 )
 
@@ -852,6 +879,21 @@ export const IconPenOutline16 = () => (
       strokeLinejoin="round"
     />
     <path d="M9.2 4.2L11.8 6.8" stroke="currentColor" strokeWidth={1.2} />
+  </svg>
+)
+
+/** 模式胶囊专用：黄色笔身 + 蓝色笔尾（参考官方 demo） */
+export const IconPenFill16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M10.8 2.6L13.4 5.2L5.6 13L2.5 13.5L3 10.4L10.8 2.6Z"
+      fill="#FFB700"
+      stroke="#FFB700"
+      strokeWidth={1}
+      strokeLinejoin="round"
+    />
+    {/* 笔尾（分隔线右上的梯形段）用品牌蓝 */}
+    <path d="M9.2 4.2L11.8 6.8L13.4 5.2L10.8 2.6L9.2 4.2Z" fill="#4D6BFE" />
   </svg>
 )
 
@@ -932,5 +974,165 @@ export const IconFontAA16 = () => (
     >
       A
     </text>
+  </svg>
+)
+
+/** 设置页返回键：< 形（细折线） */
+export const IconChevronLeftOutline20 = () => (
+  <svg width={20} height={20} viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M12.3 4.4L6.7 10L12.3 15.6"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
+/** 外观：太阳 + 更长的光线 */
+export const IconAppearanceOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx={8} cy={8} r={2.4} stroke="currentColor" strokeWidth={1.4} />
+    <path
+      d="M8 0.7V3.4M8 12.6V15.3M0.7 8H3.4M12.6 8H15.3M2.8 2.8L4.6 4.6M11.4 11.4L13.2 13.2M13.2 2.8L11.4 4.6M4.6 11.4L2.8 13.2"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+    />
+  </svg>
+)
+
+/** 字体大小：更大的 AA（两个字号并存，均收在 16 视框内不互相遮挡） */
+export const IconFontSizeOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <text
+      x="0.3"
+      y="12.4"
+      fontSize="9"
+      fontWeight={500}
+      fill="currentColor"
+      fontFamily="'Segoe UI', system-ui, sans-serif"
+    >
+      A
+    </text>
+    <text
+      x="6.8"
+      y="13.3"
+      fontSize="13"
+      fontWeight={700}
+      fill="currentColor"
+      fontFamily="'Segoe UI', system-ui, sans-serif"
+    >
+      A
+    </text>
+  </svg>
+)
+
+/** 个性化：空心五角星（更大）+ 由细到粗的短魔法棒 */
+export const IconPersonalizeWandOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M4.8 0.9L5.71 3.35L8.51 3.39L6.27 5.08L7.09 7.75L4.8 6.15L2.51 7.75L3.33 5.08L1.09 3.39L3.89 3.35Z"
+      stroke="currentColor"
+      strokeWidth={1.3}
+      strokeLinejoin="round"
+    />
+    <path d="M6.5 7.3L13.93 12.88A1.45 1.45 0 0 1 11.88 14.93L6.3 7.5Z" fill="currentColor" />
+  </svg>
+)
+
+/** 位置信息：描边大头针（更大更醒目） */
+export const IconLocationOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M8 1.2C5.06 1.2 2.7 3.56 2.7 6.5C2.7 10.4 8 14.8 8 14.8C8 14.8 13.3 10.4 13.3 6.5C13.3 3.56 10.94 1.2 8 1.2Z"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinejoin="round"
+    />
+    <circle cx={8} cy={6.5} r={1.9} stroke="currentColor" strokeWidth={1.5} />
+  </svg>
+)
+
+/** 服务协议：完整的纸 + 右下角笔（笔底先以底色描出空隙，四周轻微留白） */
+export const IconAgreementOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect
+      x="2.6"
+      y="2.2"
+      width="8.4"
+      height="11.6"
+      rx="2"
+      stroke="currentColor"
+      strokeWidth={1.4}
+    />
+    <path d="M5 5.2H8.4M5 8H7.4" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" />
+    {/* 底色空隙：把笔压住的纸角断开，右下角留出一小段 */}
+    <path
+      className="icon-halo"
+      d="M9.4 14.8L14.6 9.6"
+      strokeWidth={2.6}
+      strokeLinecap="round"
+      style={{ stroke: 'var(--dsw-alias-bg-base)' }}
+    />
+    <path
+      d="M10.2 13.9L14.4 9.7C14.7 9.4 15.2 9.4 15.5 9.7C15.8 10 15.8 10.5 15.5 10.8L11.3 15L9.5 15.4L10.2 13.9Z"
+      fill="currentColor"
+    />
+  </svg>
+)
+
+/** 帮助与反馈：圆圈问号 */
+export const IconHelpCircleOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx={8} cy={8} r={6.2} stroke="currentColor" strokeWidth={1.5} />
+    <path
+      d="M6.2 6.1C6.2 5.1 7 4.4 8 4.4C9 4.4 9.8 5.1 9.8 6C9.8 6.8 9.4 7.2 8.8 7.6C8.3 7.9 8 8.2 8 8.9V9.2"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+    />
+    <circle cx={8} cy={11.3} r={0.9} fill="currentColor" />
+  </svg>
+)
+
+/** 未成年人模式：盾牌 */
+export const IconShieldOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M8 1.5L13 3.4V8.1C13 11.5 10.6 13.7 8 14.5C5.4 13.7 3 11.5 3 8.1V3.4L8 1.5Z"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
+/** 竖向三个点（更多） */
+export const IconEllipsisVerticalOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx={8} cy={3.2} r={1.25} fill="currentColor" />
+    <circle cx={8} cy={8} r={1.25} fill="currentColor" />
+    <circle cx={8} cy={12.8} r={1.25} fill="currentColor" />
+  </svg>
+)
+
+/** 额度/用量：叠放圆盘（官方回答操作行额度图标） */
+export const IconQuotaOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <ellipse cx={8} cy={4} rx={5.2} ry={2.1} stroke="currentColor" strokeWidth={1.3} />
+    <path
+      d="M2.8 4v3.1c0 1.16 2.33 2.1 5.2 2.1s5.2-.94 5.2-2.1V4"
+      stroke="currentColor"
+      strokeWidth={1.3}
+      strokeLinecap="round"
+    />
+    <path
+      d="M2.8 7.1v3.1c0 1.16 2.33 2.1 5.2 2.1s5.2-.94 5.2-2.1V7.1"
+      stroke="currentColor"
+      strokeWidth={1.3}
+      strokeLinecap="round"
+    />
   </svg>
 )

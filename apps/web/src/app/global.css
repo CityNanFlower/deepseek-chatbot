@@ -1,7 +1,42 @@
+/* Inter（SIL OFL 1.1）：官方 Web 正文字体。仅含 Latin/标点子集，中文回落系统字体。 */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/Inter-Regular-subset.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/Inter-Medium-subset.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/Inter-SemiBold-subset.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/Inter-Bold-subset.woff2') format('woff2');
+}
+
 :root {
   scrollbar-width: thin;
+  /* 官方内容列：外宽 840、左右 44 → 正文 752；输入卡固定 776 */
   --message-list-max-width: 840px;
-  --message-list-padding-horizontal: 52px;
+  --message-list-padding-horizontal: 44px;
+  --composer-max-width: 776px;
 
   /* 语音音色配色：与「朗读音色」抽屉的流体胶囊一致
      海星 = 暖金，暗潮 = 蓝灰 */
@@ -15,10 +50,11 @@
   --ds-voice-tide-glow: rgba(51, 93, 110, 0.5);
 }
 
-@media (max-width: 1023px) {
+/* 官方断点：<1024 内容列收窄到 712 / 左右 36 */
+@media not all and (min-width: 1024px) {
   :root {
     --message-list-max-width: 712px;
-    --message-list-padding-horizontal: 44px;
+    --message-list-padding-horizontal: 36px;
   }
 }
 
@@ -56,6 +92,11 @@ body.change-theme *::after {
 }
 
 @media not all and (min-width: 768px) {
+  :root {
+    /* 复刻版 Android 排布参数：内容列水平 20px */
+    --message-list-padding-horizontal: 20px;
+  }
+
   html,
   body,
   #root {

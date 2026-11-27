@@ -2,7 +2,7 @@ import { formatDate } from '../../utils/format.js'
 import { translate } from '../../i18n/index.js'
 import * as db from './db.js'
 import { BackupError } from './history/errors.js'
-import { replaceHistory, useChatStore } from './store.js'
+import { mergeHistory, replaceHistory, useChatStore } from './store.js'
 import type { Session, SessionSummary } from './types.js'
 
 export { BackupError } from './history/errors.js'
@@ -60,14 +60,14 @@ export const exportSessions = (ids: string[]): Promise<{ name: string; blob: Blo
   })
 
 /**
- * 确认覆盖后调用：先检查 ZIP 格式与版本，校验失败时保留正在生成的回答；
- * 通过后从 ZIP 流式写入暂存，成功才替换原有会话与图片原件。返回导入的会话数。
+ * 确认导入后调用：先检查 ZIP 格式与版本，校验失败时保留正在生成的回答；
+ * 通过后从 ZIP 流式写入暂存，成功再与本地会话合并（同 id 跳过，不覆盖本地版本）。
  */
-export const importHistory = (file: File): Promise<number> =>
+export const importHistory = (file: File): Promise<{ imported: number; skipped: number }> =>
   enqueueBackup(async () => {
     const { checkArchiveFormat, importArchive } = await import('./history/importArchive.js')
     await checkArchiveFormat(file)
-    return replaceHistory(() => importArchive(file))
+    return mergeHistory(() => importArchive(file))
   })
 
 /** 确认删除后调用：以空历史原子替换全部本地会话与附件，保留 API Key 和其他设置。 */

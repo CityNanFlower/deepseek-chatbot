@@ -30,3 +30,30 @@
 .on .knob {
   transform: translateX(16px);
 }
+
+/* 窄屏开关 = 复刻版 Android 参数：52×32、钮 24、行程 20、ON #22C55E / OFF #E5E5E5、160ms */
+@media not all and (min-width: 768px) {
+  .switch {
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+    background-color: #e5e5e5;
+    transition: background-color 160ms;
+  }
+
+  .on {
+    background-color: #22c55e;
+  }
+
+  .knob {
+    top: 4px;
+    left: 4px;
+    width: 24px;
+    height: 24px;
+    transition: transform 160ms;
+  }
+
+  .on .knob {
+    transform: translateX(20px);
+  }
+}

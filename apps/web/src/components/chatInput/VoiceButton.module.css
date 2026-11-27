@@ -32,11 +32,12 @@
   outline: none;
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
 
-  &:active:not(.recording):not(.disabled) {
-    background-color: var(--dsw-alias-interactive-bg-hover);
-  }
-
+  /* 触摸设备不显示按压灰底（对齐官方 App） */
   @media (hover: hover) {
+    &:active:not(.recording):not(.disabled) {
+      background-color: var(--dsw-alias-interactive-bg-hover);
+    }
+
     &:hover:not(.recording):not(.disabled) {
       background-color: var(--dsw-alias-interactive-bg-hover);
     }

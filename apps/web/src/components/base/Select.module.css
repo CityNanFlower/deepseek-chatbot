@@ -22,8 +22,10 @@
     background-color var(--ds-transition-duration) var(--ds-ease-in-out),
     color var(--ds-transition-duration) var(--ds-ease-in-out);
 
-  &:hover:not(:disabled) {
-    background: var(--dsw-alias-interactive-bg-hover-accent);
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background: var(--dsw-alias-interactive-bg-hover-accent);
+    }
   }
 
   &:focus-visible {
@@ -94,7 +96,9 @@
   user-select: none;
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
 
-  &:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--dsw-alias-interactive-bg-hover);
+    }
   }
 }

@@ -11,7 +11,7 @@
   flex-shrink: 0;
   width: 261px;
   overflow: hidden;
-  transition: width 0.28s ease;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .siderSlotCollapsed {
@@ -70,41 +70,7 @@
     top: var(--app-viewport-top, 0px);
     bottom: auto;
     height: var(--app-viewport-height, 100dvh);
-    --mobile-sider-width: min(360px, calc(100vw - 72px));
-  }
-
-  .main {
-    transition:
-      transform 0.28s ease,
-      border-radius 0.28s ease,
-      box-shadow 0.28s ease;
-  }
-
-  .main::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 40;
-    border-radius: inherit;
-    background: rgba(255, 255, 255, 0.5);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.28s ease;
-  }
-
-  [data-ds-dark-theme] .main::after {
-    background: rgba(0, 0, 0, 0.45);
-  }
-
-  .mainPushed {
-    transform: translateX(var(--mobile-sider-width)) scale(0.96);
-    transform-origin: 0 50%;
-    border-radius: 24px;
-    overflow: hidden;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
-  }
-
-  .mainPushed::after {
-    opacity: 1;
+    /* 官方移动端抽屉宽 = 侧栏宽 261 */
+    --mobile-sider-width: 261px;
   }
 }

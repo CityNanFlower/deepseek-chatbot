@@ -90,12 +90,10 @@
 }
 
 .close {
-  margin-right: -10px;
-
-  svg {
-    width: 14px;
-    height: 14px;
-  }
+  /* 与设置页返回键同款：浅灰圆形小按钮 */
+  width: 34px;
+  height: 34px;
+  background-color: var(--dsw-alias-interactive-bg-hover);
 }
 
 .main {

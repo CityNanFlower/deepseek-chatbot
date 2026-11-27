@@ -10,7 +10,7 @@ import { IconButton } from '../base/IconButton.js'
 import {
   IconChevronRightOutline14,
   IconCopyOutline16,
-  IconEllipsisOutline16,
+  IconEllipsisVerticalOutline16,
   IconLinkOutline16,
   IconShareOutline16,
   IconTrashOutline16,
@@ -162,7 +162,8 @@ export const SharedSessionsView = () => {
               {({ toggle }) => (
                 <IconButton
                   size="m"
-                  icon={<IconEllipsisOutline16 />}
+                  className={styles.shareCardMore}
+                  icon={<IconEllipsisVerticalOutline16 />}
                   aria-label={t('more')}
                   disabled={busyId === entry.id}
                   onClick={toggle}

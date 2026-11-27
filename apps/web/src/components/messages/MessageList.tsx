@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useIsMobile } from '../../app/viewport.js'
+import { useTranslate } from '../../i18n/index.js'
 import {
   buildMessageVersions,
   getVisibleMessages,
@@ -49,13 +50,17 @@ export const MessageList = ({
   selecting?: boolean
 }) => {
   const isMobile = useIsMobile()
+  const t = useTranslate()
   const selectMode = selecting && !isMobile
   const selected = useShareSelect((state) => state.selected)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const footerRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
+  const [awayFromBottom, setAwayFromBottom] = useState(false)
+  const [footerHeight, setFooterHeight] = useState(0)
   const messages = getVisibleMessages(session)
   const [previousVersions, setPreviousVersions] = useState(() =>
     buildMessageVersions(session, new Map())
@@ -73,7 +78,32 @@ export const MessageList = ({
     if (el && stickyRef.current) {
       el.scrollTop = el.scrollHeight
       scrollTopRef.current = el.scrollTop
+      setAwayFromBottom(false)
     }
+  }, [])
+
+  /** 用户点「回到底部」：强制贴底并恢复跟随 */
+  const jumpToBottom = useCallback(() => {
+    const el = scrollRef.current
+    if (el) {
+      stickyRef.current = true
+      el.scrollTop = el.scrollHeight
+      scrollTopRef.current = el.scrollTop
+      setAwayFromBottom(false)
+    }
+  }, [])
+
+  // 输入区（含附件面板/上下文卡）高度变化时，回底按钮跟着上移
+  useLayoutEffect(() => {
+    const footer = footerRef.current
+    if (!footer) {
+      return
+    }
+    const update = () => setFooterHeight(footer.getBoundingClientRect().height)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(footer)
+    return () => observer.disconnect()
   }, [])
 
   // 内容、键盘和输入框高度变化时，继续遵循当前跟随状态。
@@ -160,13 +190,19 @@ export const MessageList = ({
       el.scrollTop = scrollTopRef.current
     }
     const onScroll = () => {
-      const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+      const nearBottom = distance < STICKY_THRESHOLD
       // 仅在用户向上滚动时停止跟随底部，布局或内容增高时保持跟随状态。
       if (nearBottom) {
         stickyRef.current = true
       } else if (el.scrollTop < scrollTopRef.current) {
         stickyRef.current = false
       }
+      // 离开底部超过一屏小段距离才浮出回底按钮，避免轻微滚动闪烁
+      setAwayFromBottom((prev) => {
+        const next = distance > 160
+        return prev === next ? prev : next
+      })
       scrollTopRef.current = el.scrollTop
     }
     el.addEventListener('scroll', onScroll, { passive: true })
@@ -226,43 +262,69 @@ export const MessageList = ({
   }
   return (
     <ScrollToBottomContext.Provider value={scrollToBottom}>
-      <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
-        <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
-          <div ref={contentRef} className={styles.column}>
-            {selectMode
-              ? groups.map((group) => (
-                  <div
-                    key={group.index}
-                    className={clsx(
-                      styles.roundGroup,
-                      selected[group.index] && styles.roundGroupOn
-                    )}
-                  >
-                    {group.items.map(({ message, index }) => (
-                      <div
-                        key={message.id}
-                        className={clsx(
-                          styles.selectRow,
-                          message.role === 'assistant' && styles.selectRowAssistant
-                        )}
-                      >
-                        <button
-                          type="button"
-                          className={styles.selectCheck}
-                          aria-pressed={!!selected[group.index]}
-                          onClick={() => toggleShareRound(group.index, message.role)}
+      <div className={styles.wrap}>
+        <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
+          <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
+            <div ref={contentRef} className={styles.column}>
+              {selectMode
+                ? groups.map((group) => (
+                    <div
+                      key={group.index}
+                      className={clsx(
+                        styles.roundGroup,
+                        selected[group.index] && styles.roundGroupOn
+                      )}
+                    >
+                      {group.items.map(({ message, index }) => (
+                        <div
+                          key={message.id}
+                          className={clsx(
+                            styles.selectRow,
+                            message.role === 'assistant' && styles.selectRowAssistant
+                          )}
                         >
-                          <SelectBox checked={!!selected[group.index]} />
-                        </button>
-                        <div className={styles.selectContent}>{renderMessage(message, index)}</div>
-                      </div>
-                    ))}
-                  </div>
-                ))
-              : messages.map((message, index) => renderMessage(message, index))}
+                          <button
+                            type="button"
+                            className={styles.selectCheck}
+                            aria-pressed={!!selected[group.index]}
+                            onClick={() => toggleShareRound(group.index, message.role)}
+                          >
+                            <SelectBox checked={!!selected[group.index]} />
+                          </button>
+                          <div className={styles.selectContent}>
+                            {renderMessage(message, index)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                : messages.map((message, index) => renderMessage(message, index))}
+            </div>
+          </div>
+          <div ref={footerRef} className={styles.footerSlot}>
+            {footer}
           </div>
         </div>
-        {footer}
+        {/* 回到底部：离开底部后浮出；流式中外圈为品牌色进度弧 */}
+        {awayFromBottom ? (
+          <button
+            type="button"
+            className={clsx(styles.backToBottom, streaming && styles.backToBottomStreaming)}
+            style={{ bottom: footerHeight + 12 }}
+            aria-label={t('scrollToBottom')}
+            onClick={jumpToBottom}
+          >
+            <svg width={20} height={20} viewBox="0 0 20 20" fill="none" aria-hidden>
+              <path
+                d="M10 3.5v11.2M5.4 10.2l4.6 4.6 4.6-4.6"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        ) : null}
       </div>
     </ScrollToBottomContext.Provider>
   )

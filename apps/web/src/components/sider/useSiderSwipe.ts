@@ -1,6 +1,10 @@
 import { useEffect } from 'react'
 import { closeMobileSider, openMobileSider, useMobileSider } from './mobileSiderState.js'
 
+/** 起点落在输入区（composer 含展开面板）时不接管手势：左右滑动输入框不展开侧边栏 */
+const inSwipeIgnored = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest('[data-swipe-ignore]')
+
 /** 起点落在可横向滚动的容器里时不接管手势，避免与代码块/表格横滑冲突 */
 const inHorizontalScroller = (target: EventTarget | null) => {
   for (let el = target instanceof Element ? target : null; el; el = el.parentElement) {
@@ -22,7 +26,11 @@ export const useSiderSwipe = (enabled: boolean) => {
     let startY = 0
     let tracking = false
     const onStart = (event: TouchEvent) => {
-      if (event.touches.length !== 1 || inHorizontalScroller(event.target)) {
+      if (
+        event.touches.length !== 1 ||
+        inHorizontalScroller(event.target) ||
+        inSwipeIgnored(event.target)
+      ) {
         tracking = false
         return
       }
