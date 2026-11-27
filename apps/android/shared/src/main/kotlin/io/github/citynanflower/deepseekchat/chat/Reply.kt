@@ -23,6 +23,43 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
+ * 引用位置记号：流式里 citations_delta 到达时插在正文当前长度处，
+ * 结束时再换成正式 `[citation:N]`（不能带这个记号落盘/导出/分享）。
+ */
+const val CITE_MARK = "\u0000CITE:"
+const val CITE_MARK_END = '\u0000'
+
+/** 把带位置记号的文本换成正式角标；编号按 `numberOf(url)` 取。 */
+fun applyCitationMarks(
+    text: String,
+    numberOf: (String) -> Int,
+): Pair<String, Set<String>> {
+    if (!text.contains(CITE_MARK)) return text to emptySet()
+    val used = LinkedHashSet<String>()
+    val out = StringBuilder(text.length)
+    var i = 0
+    while (true) {
+        val start = text.indexOf(CITE_MARK, i)
+        if (start < 0) {
+            out.append(text, i, text.length)
+            break
+        }
+        out.append(text, i, start)
+        val end = text.indexOf(CITE_MARK_END, start + CITE_MARK.length)
+        if (end < 0) {
+            out.append(text, start, text.length)
+            break
+        }
+        val url = text.substring(start + CITE_MARK.length, end)
+        val number = numberOf(url)
+        used.add(url)
+        out.append("[citation:$number]")
+        i = end + 1
+    }
+    return out.toString() to used
+}
+
+/**
  * 流式回复归并（对齐 Web `services/chat/reply.ts`）：
  * 只保存可识别的内容块；工具块原样保留；思考块记录起止时间。
  */
@@ -94,7 +131,21 @@ class ReplyAccumulator {
                         "text_delta" -> block.copyString("text", block.str("text").orEmpty() + delta.str("text").orEmpty())
                         "citations_delta" -> {
                             val citation = delta["citation"]?.objectOrNull()
-                            if (citation == null) block else block.appendArray("citations", citation)
+                            if (citation == null) {
+                                block
+                            } else {
+                                val withArray = block.appendArray("citations", citation)
+                                val url = citation.str("url")
+                                if (url == null) {
+                                    withArray
+                                } else {
+                                    // 记下引用在正文中的位置（内存态，结束前会替换成 [citation:N]）
+                                    withArray.copyString(
+                                        "text",
+                                        withArray.str("text").orEmpty() + CITE_MARK + url + CITE_MARK_END,
+                                    )
+                                }
+                            }
                         }
                         else -> block
                     }
@@ -124,7 +175,21 @@ class ReplyAccumulator {
             "message_delta" -> {
                 val delta = payload["delta"]?.objectOrNull()
                 delta?.str("stop_reason")?.let { stopReason = it }
-                payload["usage"]?.objectOrNull()?.let { usage = it.toLocalUsage() }
+                payload["usage"]?.objectOrNull()?.let { incoming ->
+                    val next = incoming.toLocalUsage()
+                    val base = usage ?: LocalUsage()
+                    // message_delta 通常只带 output_tokens；不能整包覆盖掉 message_start 的输入/缓存字段
+                    usage = LocalUsage(
+                        inputTokens = next.inputTokens.takeIf { it > 0 } ?: base.inputTokens,
+                        cacheCreationInputTokens = next.cacheCreationInputTokens.takeIf { it > 0 }
+                            ?: base.cacheCreationInputTokens,
+                        cacheReadInputTokens = next.cacheReadInputTokens.takeIf { it > 0 }
+                            ?: base.cacheReadInputTokens,
+                        outputTokens = next.outputTokens.takeIf { it > 0 } ?: base.outputTokens,
+                        webSearchRequests = next.webSearchRequests.takeIf { it > 0 }
+                            ?: base.webSearchRequests,
+                    )
+                }
             }
         }
     }
@@ -160,6 +225,7 @@ fun JsonObject.toLocalUsage(): LocalUsage = LocalUsage(
     cacheCreationInputTokens = int("cache_creation_input_tokens") ?: 0,
     cacheReadInputTokens = int("cache_read_input_tokens") ?: 0,
     outputTokens = int("output_tokens") ?: 0,
+    webSearchRequests = (this["server_tool_use"] as? JsonObject)?.int("web_search_requests") ?: 0,
 )
 
 private fun JsonObject.copyString(key: String, value: String): JsonObject =
@@ -186,6 +252,8 @@ fun hasTemplate(blocks: List<JsonObject>): Boolean =
 
 fun canContinueReply(message: LocalMessage): Boolean {
     if (!message.prefix || message.stopReason == "refusal" || hasTemplate(message.blocks)) return false
+    // 思考阶段就被停止：没有可续写的前缀，只能用「重新生成」
+    if (getReplyText(message.blocks).isBlank()) return false
     return message.status == "stopped" ||
         (message.status == "done" && message.stopReason == "max_tokens")
 }
@@ -321,6 +389,38 @@ fun toAssistantParam(message: LocalMessage, prefix: Boolean = false, thinking: B
     }
 }
 
+/**
+ * 官方「用户元信息」提醒（latest_reminder）：`日期,星期,所在地,平台,语言`，
+ * 放在每条 user 消息前、不插进 system（§21.3）。历史轮原样回传。
+ */
+fun buildLatestReminder(
+    location: String?,
+    locale: String,
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    now: Long = System.currentTimeMillis(),
+): String {
+    // 时区优先按 IP 判定（调用方传入），失败才回落设备时区；英文界面 ≠ 在美国
+    val zoned = java.time.Instant.ofEpochMilli(now).atZone(zone)
+    val english = locale.startsWith("en")
+    val weekday = if (english) {
+        zoned.dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }
+    } else {
+        when (zoned.dayOfWeek) {
+            java.time.DayOfWeek.MONDAY -> "星期一"
+            java.time.DayOfWeek.TUESDAY -> "星期二"
+            java.time.DayOfWeek.WEDNESDAY -> "星期三"
+            java.time.DayOfWeek.THURSDAY -> "星期四"
+            java.time.DayOfWeek.FRIDAY -> "星期五"
+            java.time.DayOfWeek.SATURDAY -> "星期六"
+            java.time.DayOfWeek.SUNDAY -> "星期日"
+        }
+    }
+    val language = if (english) "English" else "中文"
+    // 文档口径：location 可空（允许空串），不要把「未设置」写成一个假地点
+    val place = location?.trim().orEmpty()
+    return listOf(zoned.toLocalDate().toString(), weekday, place, "App", language).joinToString(",")
+}
+
 fun toRequestMessages(
     history: List<LocalMessage>,
     question: LocalMessage,
@@ -328,13 +428,30 @@ fun toRequestMessages(
     thinking: Boolean = prefix?.thinking ?: false,
     includeImages: Boolean = true,
     rounds: List<ContextRound>? = null,
+    /**
+     * 服务端只对 flash 提供 `latest_reminder`；pro 会整轮 400
+     * （"latest_reminder message is unavailable for model deepseek-v4-pro"）。
+     */
+    supportsLatestReminder: Boolean = true,
 ): List<JsonObject> {
     val messages = ArrayList<JsonObject>()
+    fun appendReminder(message: LocalMessage) {
+        if (!supportsLatestReminder) return
+        val reminder = message.latestReminder?.takeIf { it.isNotBlank() } ?: return
+        messages.add(
+            buildJsonObject {
+                put("role", "latest_reminder")
+                put("content", reminder)
+            }
+        )
+    }
     for (round in rounds ?: getContextRounds(history)) {
         if (round.user.content.isBlank() && fileBlocks(round.user, includeImages).isEmpty()) continue
+        appendReminder(round.user)
         messages.add(toUserParam(round.user, includeImages))
         messages.add(toAssistantParam(round.reply))
     }
+    appendReminder(question)
     messages.add(toUserParam(question, includeImages))
     if (prefix != null && prefix.prefix) {
         val assistant = toAssistantParam(prefix, prefix = true, thinking = thinking)
@@ -372,6 +489,11 @@ sealed interface ReplyStep {
         val kind: String,
         val label: String,
         val status: String,
+        /** 原始工具动作：open_page / find_in_page / read_link */
+        val action: String = "",
+        /** 网页地址与标题（open_page 用于「已浏览 N 个页面」抽屉） */
+        val url: String = "",
+        val title: String = "",
     ) : ReplyStep
 }
 
@@ -381,6 +503,10 @@ data class Source(
     val siteName: String,
     val snippet: String?,
     val index: Int,
+    /** 官方来源面板显示的发布日期（API 提供时才有） */
+    val date: String? = null,
+    /** 官方站点图标（URL/data URI，API 提供时才有） */
+    val siteIcon: String? = null,
 )
 
 data class ReplyView(
@@ -395,6 +521,25 @@ data class ReplyView(
 private fun siteName(url: String): String =
     runCatching { java.net.URI(url).host?.removePrefix("www.") ?: "" }.getOrDefault("")
 
+/**
+ * 落盘前把流式位置记号换成正式 `[citation:N]`。
+ * 编号直接复用 `buildReplyView` 的来源顺序（工具结果先、引用按出现顺序），
+ * 保存后的文本与来源抽屉序号天然一致；未知 URL 的记号直接丢弃。
+ */
+fun normalizeCitationMarks(blocks: List<JsonObject>): List<JsonObject> {
+    if (blocks.none { it.str("type") == "text" && it.str("text").orEmpty().contains(CITE_MARK) }) {
+        return blocks
+    }
+    val numbers = buildReplyView(blocks, streaming = false).sources.associate { it.url to it.index }
+    return blocks.map { block ->
+        if (block.str("type") != "text") return@map block
+        val text = block.str("text").orEmpty()
+        if (!text.contains(CITE_MARK)) return@map block
+        val (cleaned, _) = applyCitationMarks(text) { numbers[it] ?: -1 }
+        block.copyString("text", cleaned.replace("[citation:-1]", ""))
+    }
+}
+
 fun buildReplyView(blocks: List<JsonObject>, streaming: Boolean): ReplyView {
     val results = blocks
         .filter { it.str("type") == "web_search_tool_result" || it.str("type") == "web_fetch_tool_result" }
@@ -402,11 +547,21 @@ fun buildReplyView(blocks: List<JsonObject>, streaming: Boolean): ReplyView {
     val sources = LinkedHashMap<String, Source>()
     val searchResults = ArrayList<Source>()
 
-    fun addSource(url: String, title: String?, snippet: String? = null): Source {
+    fun addSource(
+        url: String,
+        title: String?,
+        snippet: String? = null,
+        date: String? = null,
+        siteIcon: String? = null,
+    ): Source {
         val existing = sources[url]
         if (existing != null) {
             if (existing.title == url && !title.isNullOrBlank()) {
-                val updated = existing.copy(title = title)
+                val updated = existing.copy(
+                    title = title,
+                    date = existing.date ?: date,
+                    siteIcon = existing.siteIcon ?: siteIcon,
+                )
                 sources[url] = updated
                 return updated
             }
@@ -418,6 +573,8 @@ fun buildReplyView(blocks: List<JsonObject>, streaming: Boolean): ReplyView {
             siteName = siteName(url),
             snippet = snippet,
             index = sources.size + 1,
+            date = date,
+            siteIcon = siteIcon,
         )
         sources[url] = source
         return source
@@ -431,7 +588,7 @@ fun buildReplyView(blocks: List<JsonObject>, streaming: Boolean): ReplyView {
             (result["content"] as? JsonArray).orEmpty().forEach { item ->
                 val obj = item.objectOrNull() ?: return@forEach
                 if (obj.str("type") != "web_search_result") return@forEach
-                val source = addSource(obj.str("url").orEmpty(), obj.str("title"), obj.str("snippet"))
+                val source = addSource(obj.str("url").orEmpty(), obj.str("title"), obj.str("snippet"), obj.str("page_age"), obj.str("site_icon"))
                 if (searchResults.none { it.url == source.url }) searchResults.add(source)
             }
         }
@@ -446,7 +603,16 @@ fun buildReplyView(blocks: List<JsonObject>, streaming: Boolean): ReplyView {
         if (pendingText.isNotEmpty()) {
             val markdown = pendingText.toString()
             val citations = pendingCitations.toList()
-            val body = if (citations.isEmpty()) markdown else {
+            val body = if (citations.isEmpty()) {
+                markdown
+            } else if (markdown.contains("[citation:")) {
+                // 已经带正式角标（流式结束时把位置记号换成 [citation:N] 了）：
+                // 只登记来源、不再追加到段尾；编号顺序与原生成时一致。
+                citations.forEach { citation ->
+                    citation.str("url")?.let { addSource(it, citation.str("title")) }
+                }
+                markdown
+            } else {
                 val indexes = LinkedHashSet<Int>()
                 citations.forEach { citation ->
                     val url = citation.str("url") ?: return@forEach
@@ -499,6 +665,16 @@ fun buildReplyView(blocks: List<JsonObject>, streaming: Boolean): ReplyView {
                 val kind = block.str("kind") ?: "search"
                 val status = toolStatus(result, streaming)
                 val input = block["input"]?.objectOrNull()
+                // web_fetch 结果里带页面地址与标题；open_page 用它做「已浏览网页」抽屉
+                val fetched = result?.takeIf { it.str("type") == "web_fetch_tool_result" }
+                val fetchedContent = fetched?.get("content")?.objectOrNull()
+                    ?.takeIf { it.str("type") == "web_fetch_result" }
+                val pageUrl = input?.str("url").orEmpty().ifBlank {
+                    fetchedContent?.str("url").orEmpty()
+                }
+                val pageTitle = fetchedContent?.get("content")?.objectOrNull()?.str("title")
+                    ?: fetchedContent?.str("title")
+                    ?: pageUrl
                 when (input?.str("action")) {
                     "search" -> {
                         val queries = (input["queries"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }
@@ -506,17 +682,51 @@ fun buildReplyView(blocks: List<JsonObject>, streaming: Boolean): ReplyView {
                         val found = (result?.get("content") as? JsonArray).orEmpty().mapNotNull { item ->
                             val obj = item.objectOrNull() ?: return@mapNotNull null
                             if (obj.str("type") != "web_search_result") return@mapNotNull null
-                            addSource(obj.str("url").orEmpty(), obj.str("title"), obj.str("snippet"))
+                            addSource(obj.str("url").orEmpty(), obj.str("title"), obj.str("snippet"), obj.str("page_age"), obj.str("site_icon"))
                         }
                         steps.add(ReplyStep.SearchStep(block.str("id").orEmpty(), queries, found, status))
                     }
                     "read_link" -> {
                         if (status == "wip") {
-                            steps.add(ReplyStep.ToolStep(block.str("id").orEmpty(), kind, "正在阅读", status))
+                            steps.add(
+                                ReplyStep.ToolStep(
+                                    block.str("id").orEmpty(), kind, "正在阅读", status,
+                                    action = "read_link", url = pageUrl, title = pageTitle,
+                                ),
+                            )
                         }
                     }
-                    "open_page" -> steps.add(ReplyStep.ToolStep(block.str("id").orEmpty(), kind, "浏览网页", status))
-                    "find_in_page" -> steps.add(ReplyStep.ToolStep(block.str("id").orEmpty(), kind, "查找关键词", status))
+                    "open_page" -> steps.add(
+                        ReplyStep.ToolStep(
+                            block.str("id").orEmpty(), kind, "浏览网页", status,
+                            action = "open_page", url = pageUrl, title = pageTitle,
+                        ),
+                    )
+                    "find_in_page" -> steps.add(
+                        ReplyStep.ToolStep(
+                            block.str("id").orEmpty(), kind, "查找关键词", status,
+                            action = "find_in_page", url = pageUrl, title = pageTitle,
+                        ),
+                    )
+                    else -> {
+                        // Anthropic 标准 web_search：input 只有 query，没有 action 字段
+                        if (block.str("name") == "web_search") {
+                            val queries = listOfNotNull(
+                                input?.str("query")?.takeIf { it.isNotBlank() },
+                            )
+                            val found = (result?.get("content") as? JsonArray).orEmpty().mapNotNull { item ->
+                                val obj = item.objectOrNull() ?: return@mapNotNull null
+                                if (obj.str("type") != "web_search_result") return@mapNotNull null
+                                addSource(
+                                    obj.str("url").orEmpty(), obj.str("title"),
+                                    obj.str("snippet"), obj.str("page_age"), obj.str("site_icon"),
+                                )
+                            }
+                            steps.add(
+                                ReplyStep.SearchStep(block.str("id").orEmpty(), queries, found, status),
+                            )
+                        }
+                    }
                 }
             }
         }

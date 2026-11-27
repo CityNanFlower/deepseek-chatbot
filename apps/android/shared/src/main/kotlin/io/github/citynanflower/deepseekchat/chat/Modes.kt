@@ -1,4 +1,4 @@
-package io.github.citynanflower.deepseekchat.chat
+﻿package io.github.citynanflower.deepseekchat.chat
 
 import io.github.citynanflower.deepseekchat.api.ChatModel
 import io.github.citynanflower.deepseekchat.local.LocalPreset
@@ -7,7 +7,7 @@ import io.github.citynanflower.deepseekchat.local.LocalSession
 /**
  * 会话级模式（与 Web `modes/modes.ts` 一致）：
  * - chat（极速）：flash，思考/搜索跟随开关，服务端联网工具；
- * - expert（专家）：v4-pro，思考可开关，不用服务端搜索；
+ * - expert（专家）：v4-pro，思考可开关，联网搜索走 Anthropic 标准 web_search 服务端工具；
  * - create（创作）：思考固定关，携带采样参数，标题另发请求。
  */
 enum class ModeId(val wire: String, val label: String, val fullLabel: String) {
@@ -40,7 +40,28 @@ data class ModeProfile(
 
 enum class ThinkingMode { Toggle, FixedOn, FixedOff }
 
-enum class ToolMode { None, Url, UrlAndSearch }
+enum class ToolMode {
+    None,
+
+    /** DeepSeek 扩展工具：deepseek_read_url（+ 可选 deepseek_web_search），仅 flash。 */
+    Url,
+
+    /** DeepSeek 扩展工具：deepseek_read_url + deepseek_web_search，仅 flash。 */
+    UrlAndSearch,
+
+    /** Anthropic 标准 web_search_20250305（服务端工具），仅 pro。 */
+    StandardWebSearch,
+}
+
+/** 标准 web_search 的单次请求搜索次数上限（Anthropic 语义 max_uses）。 */
+const val PRO_WEB_SEARCH_MAX_USES = 5
+
+/** 创作模式自动续写的段数上限（max_tokens 触顶后自动以 assistant 前缀续写）。 */
+const val MAX_AUTO_CONTINUE_SEGMENTS = 5
+
+/** 该模式是否提供“智能搜索”开关（flash 走扩展工具、pro 走标准工具）。 */
+val ToolMode.supportsSearch: Boolean
+    get() = this == ToolMode.UrlAndSearch || this == ToolMode.StandardWebSearch
 
 val MODE_PROFILES: Map<ModeId, ModeProfile> = mapOf(
     ModeId.Chat to ModeProfile(
@@ -57,7 +78,8 @@ val MODE_PROFILES: Map<ModeId, ModeProfile> = mapOf(
         model = ChatModel.Pro,
         thinking = ThinkingMode.Toggle,
         effort = "high",
-        tools = ToolMode.None,
+        // pro 走 Anthropic 标准 web_search 服务端工具（Messages 通道直接可用）
+        tools = ToolMode.StandardWebSearch,
         safetyCheck = true,
         sameStreamTitle = true,
         maxTokens = 32_768,
@@ -70,7 +92,7 @@ val MODE_PROFILES: Map<ModeId, ModeProfile> = mapOf(
         tools = ToolMode.None,
         safetyCheck = false,
         sameStreamTitle = false,
-        maxTokens = 8_192,
+        maxTokens = 65_536,
         temperature = 1.0,
     ),
 )

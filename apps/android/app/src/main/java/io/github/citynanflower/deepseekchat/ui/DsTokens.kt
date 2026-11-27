@@ -44,8 +44,8 @@ object DsTokens {
         val aliasLabelSecondary = Color(0xFF61666B)
         val aliasLabelTertiary = Color(0xFF81858C)
         val aliasMarkdownCitation = Color(0xFFEBEEF2)
-        val aliasMarkdownCodeBlock = Color(0xFFF9FAFB)
-        val aliasMarkdownCodeBlockBanner = Color(0xFFF9FAFB)
+        val aliasMarkdownCodeBlock = Color(0xFFFAFAFA)
+        val aliasMarkdownCodeBlockBanner = Color(0xFFF5F5F5)
         val aliasMarkdownInlineCode = Color(0xFFEBEEF2)
         val aliasMarkdownPlaceholder = Color(0xFFF5F6F7)
         val aliasMarkdownTag = Color(0xFFF1F3F5)
@@ -87,7 +87,7 @@ object DsTokens {
         val staticNeutralBluish00 = Color(0xFFFFFFFF)
         val staticNeutralBluish100 = Color(0xFFEBEEF2)
         val staticNeutralBluish1000 = Color(0xFF0F1115)
-        val staticNeutralBluish150 = Color(0xFFE9ECF2)
+        val staticNeutralBluish150 = Color(0xFFF5F5F5)
         val staticNeutralBluish200 = Color(0xFFE1E5EE)
         val staticNeutralBluish300 = Color(0xFFCFD3D6)
         val staticNeutralBluish400 = Color(0xFFADB2B8)
@@ -146,7 +146,7 @@ object DsTokens {
         val aliasLabelSecondary = Color(0xFFCFD3D6)
         val aliasLabelTertiary = Color(0xFFADB2B8)
         val aliasMarkdownCitation = Color(0xFF353638)
-        val aliasMarkdownCodeBlock = Color(0xFF1B1B1C)
+        val aliasMarkdownCodeBlock = Color(0xFF1E1E1E)
         val aliasMarkdownCodeBlockBanner = Color(0xFF2C2C2E)
         val aliasMarkdownInlineCode = Color(0xFF2C2C2E)
         val aliasMarkdownPlaceholder = Color(0xFF2C2C2E)
@@ -155,7 +155,7 @@ object DsTokens {
         val aliasStateErrorSecondary = Color(0xFFF25A5A)
         val aliasToastBg = Color(0xFF43454A)
         val aliasTooltipBg = Color(0xFF43454A)
-        val specificBubble = Color(0xFF2C2C2E)
+        val specificBubble = Color(0xFF333333)
         val specificInputMajor = Color(0xFF2C2C2E)
         val specificLoginInput = Color(0xFF1B1B1C)
         val specificMenu = Color(0xFF353638)
@@ -226,6 +226,7 @@ object DsTokens {
     val fs17 = 17
     val fs18 = 18
     val fs20 = 20
+    val fs22 = 22
     val fs24 = 24
     val fs44 = 44
     val fs56 = 56
@@ -236,16 +237,20 @@ object DsTokens {
     val controlHeightXl = 44.0.dp
     val controlHeightXs = 28.0.dp
 
-    // Markdown / label typography (weight, size px, line-height px).
-    val fontMarkdownBase = DsType(400, 16, 28)
-    val fontMarkdownCode = DsType(400, 14, 22)
-    val fontMarkdownCodeBlock = DsType(400, 13, 22)
-    val fontMarkdownH1 = DsType(700, 24, 34)
-    val fontMarkdownH2 = DsType(700, 22, 32)
-    val fontMarkdownH3 = DsType(700, 20, 30)
-    val fontMarkdownH4 = DsType(600, 16, 28)
-    val fontMarkdownSmall = DsType(400, 14, 24)
+    // Markdown / label typography (weight, size px, line-height px) — 官方 Android 2.9.0 V1
+    // （MarkdownTypography.kt defaultMarkdownTypography；远程开关 optimize_markdown 关，真机实测行距 26dp）。
+    val fontMarkdownBase = DsType(400, 17, 28)
+    val fontMarkdownCode = DsType(400, 13, 18)
+    val fontMarkdownCodeBlock = DsType(400, 13, 20)
+    val fontMarkdownH1 = DsType(700, 23, 34)
+    val fontMarkdownH2 = DsType(700, 21, 30)
+    val fontMarkdownH3 = DsType(700, 19, 28)
+    val fontMarkdownH4 = DsType(700, 17, 26)
+    val fontMarkdownH5 = DsType(700, 17, 26)
+    val fontMarkdownH6 = DsType(700, 17, 26)
+    val fontMarkdownSmall = DsType(400, 15, 24)
     val fontMarkdownTable = DsType(400, 15, 25)
+    val fontMarkdownTableHead = DsType(500, 15, 25)
     val fontSStrong14 = DsType(500, 14, 22)
     val fontXs13 = DsType(400, 13, 20)
 
@@ -271,6 +276,7 @@ object DsTokens {
     val sessionItemLineHeight = 22
     val sessionItemTitleLineHeight = 18
     val sessionItemFsMobile = 15
+    // 模式选择卡：与 Web 完全一致（44/46、radius 14、pad 16/18、移动端舞台 310/偏移 102）
     val modeCardHeight = 44.0.dp
     val modeSelectedHeight = 46.0.dp
     val modeCardRadius = 14.0.dp
@@ -282,7 +288,7 @@ object DsTokens {
     val modeOffset = 112.0.dp
     val modeOffsetMobile = 102.0.dp
     val whaleSize = 56
-    val whaleSizeMobile = 44
+    val whaleSizeMobile = 52
 
     // Shadows.
     val shadowLv3 = listOf(DsShadow(false, 0.0f, 0.0f, 1.0f, 0.0f, Color(0x33000000)), DsShadow(false, 0.0f, 0.0f, 4.0f, 0.0f, Color(0x05000000)), DsShadow(false, 0.0f, 12.0f, 32.0f, 0.0f, Color(0x14000000)))

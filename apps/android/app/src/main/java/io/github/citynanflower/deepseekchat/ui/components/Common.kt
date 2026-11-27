@@ -1,9 +1,11 @@
 package io.github.citynanflower.deepseekchat.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,16 +13,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import io.github.citynanflower.deepseekchat.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -30,7 +35,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,7 +144,7 @@ fun DSSectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Web 窄屏设置页行标签/右值/输入框统一 15px（Settings.module.css mRowLabel/mRowValue） */
+/** 设置页行标签（官方实测 fs15）：与正文 fs16 双轨 */
 @Composable
 fun DsRowTextStyle(): TextStyle {
     val scale = LocalFontScale.current
@@ -202,8 +211,8 @@ fun DSRow(
         if (value != null) {
             Text(
                 text = value,
-                fontSize = (DsTokens.fs15 * scale).sp,
-                lineHeight = (22 * scale).sp,
+                fontSize = (DsTokens.fs14 * scale).sp,
+                lineHeight = (20 * scale).sp,
                 color = colors.textTertiary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -233,7 +242,7 @@ fun DSAvatar(path: String?, name: String, size: Dp = 32.dp) {
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(colors.brandSoft),
+            .background(colors.brand),
         contentAlignment = Alignment.Center,
     ) {
         if (path != null) {
@@ -244,10 +253,11 @@ fun DSAvatar(path: String?, name: String, size: Dp = 32.dp) {
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             )
         } else {
-            Text(
+            androidx.compose.material3.Text(
                 initial,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.brand,
+                // 字号随头像直径缩放（32dp → 14sp；搜索命中小头像 → 约 6sp）
+                fontSize = (size.value * 0.44f * LocalFontScale.current).sp,
+                color = Color.White,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -265,21 +275,26 @@ fun DSTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(60.dp)
-            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 4.dp),
+            // 官方 AppTopBar 内容高 52dp
+            .height(52.dp)
+            .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DSIconButton(
-            icon = DsIcons.menu,
+            // 官方 ic_menu_outline_24：线更短更细（22dp 渲染，ink≈16.4dp/线宽1.65dp）
+            icon = DsIcons.offMenu,
             contentDescription = "打开边栏",
             onClick = onMenu,
             size = 44.dp,
             iconSize = 22.dp,
             tint = colors.textPrimary,
         )
-        Text(
+        androidx.compose.material3.Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            // 官方聊天顶栏标题：17sp/26sp W500
+            fontSize = (17 * LocalFontScale.current).sp,
+            lineHeight = (26 * LocalFontScale.current).sp,
+            fontWeight = FontWeight.Medium,
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -305,20 +320,242 @@ fun DSBadge(text: String, tint: Color? = null) {
     }
 }
 
+/**
+ * Web 同款确认弹窗（对齐 base/Modal.module.css）：
+ * 380dp 卡片（22/24 内边距、24 圆角、层底色、柔阴影），标题 fs16 w600，
+ * 右上角 34dp 浅灰圆形关闭键（与设置页返回键同款）。
+ */
+@Composable
+fun DSDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+    footer: (@Composable () -> Unit)? = null,
+    closable: Boolean = true,
+) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides NoIndication) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val isDark = io.github.citynanflower.deepseekchat.ui.LocalIsDark.current
+    // 弹窗整体限高（内容超出的部分由调用方在内部滚动），卡片不会被长文本无限拉长
+    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    // window 级弹层：任何滚动容器里调用都盖满全屏（对齐 Web createPortal 行为）
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.TopStart,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+        onDismissRequest = onDismiss,
+    ) {
+        Box(
+        Modifier
+            .fillMaxSize()
+            .background(if (isDark) Color(0x99000000) else Color(0x5C000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 380.dp)
+                .heightIn(max = (screenHeightDp * 0.78f).dp)
+                .padding(horizontal = 16.dp)
+                .shadow(
+                    elevation = 24.dp,
+                    shape = RoundedCornerShape(24.dp),
+                    ambientColor = Color(0x14000000),
+                    spotColor = Color(0x14000000),
+                )
+                .clip(RoundedCornerShape(24.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 22.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    fontSize = (DsTokens.fs16 * scale).sp,
+                    lineHeight = (24 * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                // 34dp 浅灰圆形关闭键（与设置页返回键同款）；closable=false 时无（Web Modal 默认）
+                if (closable) {
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.hover)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onDismiss,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = DsIcons.close,
+                            contentDescription = "关闭",
+                            modifier = Modifier.size(14.dp),
+                            tint = colors.textSecondary,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            content()
+            footer?.let {
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    // 按钮之间留 12dp（旧版取消/保存贴在一起）
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { it() }
+            }
+        }
+        }
+    }
+        }
+}
+
+/**
+ * 服务协议图标（对齐 Web IconAgreementOutline16）：纸 + 右下笔，
+ * 中间用「底色粗线」断开纸角与笔（Web 用 stroke: var(--dsw-alias-bg-base) 的 halo 路径）。
+ */
+@Composable
+fun AgreementHaloIcon(size: Dp = 16.dp, modifier: Modifier = Modifier) {
+    val colors = LocalDeepSeekColors.current
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val unit = this.size.width / 16f
+        val stroke = 1.4f * unit
+        val ink = colors.textPrimary
+        drawIntoCanvas { canvasCompat ->
+            val canvas = canvasCompat.nativeCanvas
+            val paint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                style = android.graphics.Paint.Style.STROKE
+            }
+            // 纸：圆角矩形 (2.6, 2.2, 11.0, 13.8) rx 2
+            paint.strokeWidth = stroke
+            paint.color = ink.toArgb()
+            canvas.drawRoundRect(
+                android.graphics.RectF(2.6f * unit, 2.2f * unit, 11f * unit, 13.8f * unit),
+                2f * unit,
+                2f * unit,
+                paint,
+            )
+            // 行：M5 5.2H8.4 / M5 8H7.4
+            paint.strokeCap = android.graphics.Paint.Cap.ROUND
+            canvas.drawLine(5f * unit, 5.2f * unit, 8.4f * unit, 5.2f * unit, paint)
+            canvas.drawLine(5f * unit, 8f * unit, 7.4f * unit, 8f * unit, paint)
+            // halo：底色粗线，把笔压住的纸角断开
+            paint.color = colors.background.toArgb()
+            paint.strokeWidth = 2.6f * unit
+            canvas.drawLine(9.4f * unit, 14.8f * unit, 14.6f * unit, 9.6f * unit, paint)
+            // 笔：填充路径
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = ink.toArgb()
+            val path = android.graphics.Path().apply {
+                moveTo(10.2f * unit, 13.9f * unit)
+                lineTo(14.4f * unit, 9.7f * unit)
+                cubicTo(
+                    14.7f * unit, 9.4f * unit, 15.2f * unit, 9.4f * unit, 15.5f * unit, 9.7f * unit,
+                )
+                cubicTo(
+                    15.8f * unit, 10f * unit, 15.8f * unit, 10.5f * unit, 15.5f * unit, 10.8f * unit,
+                )
+                lineTo(11.3f * unit, 15f * unit)
+                lineTo(9.5f * unit, 15.4f * unit)
+                close()
+            }
+            canvas.drawPath(path, paint)
+        }
+    }
+}
+
+/**
+ * 内嵌滚动区域：滑到顶/底后消费剩余滚动，不再把整页/外层列表带着动。
+ * 只影响手势发生在该区域内的滚动；区域外照常滚动页面。
+ */
+fun Modifier.blockParentScroll(): Modifier = nestedScroll(
+    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: androidx.compose.ui.geometry.Offset,
+            available: androidx.compose.ui.geometry.Offset,
+            source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+        ): androidx.compose.ui.geometry.Offset = available
+    },
+)
+
+/**
+ * CSS 多层柔和阴影（box-shadow: x y blur color, ...）：每层一张模糊圆角矩形，
+ * 用于复刻 Web 的多层阴影（elevation 阴影达不到同样的柔和/染色效果）。
+ * specs = [(offsetY, blur, color), ...]，正序叠放。
+ */
+@Composable
+fun CssSoftShadow(
+    specs: List<Triple<Dp, Dp, Color>>,
+    radius: Dp,
+    modifier: Modifier = Modifier,
+    /** 画布四周预留的投影空间（菜单用）：阴影矩形从 inset 处开始 */
+    inset: Dp = 0.dp,
+) {
+    androidx.compose.foundation.Canvas(modifier) {
+        drawIntoCanvas { canvasCompat ->
+            val canvas = canvasCompat.nativeCanvas
+            val pad = inset.toPx()
+            val paint = android.graphics.Paint().apply { isAntiAlias = true }
+            specs.forEach { (dy, blur, color) ->
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.maskFilter = android.graphics.BlurMaskFilter(
+                    blur.toPx() * 0.62f,
+                    android.graphics.BlurMaskFilter.Blur.NORMAL,
+                )
+                paint.color = color.toArgb()
+                canvas.drawRoundRect(
+                    android.graphics.RectF(
+                        pad,
+                        pad + dy.toPx(),
+                        size.width - pad,
+                        size.height - pad + dy.toPx(),
+                    ),
+                    radius.toPx(),
+                    radius.toPx(),
+                    paint,
+                )
+            }
+        }
+    }
+}
+
 /** Web 同款开关：40x24，白色 20dp 圆钮，开启时右移 16dp。 */
 @Composable
 fun DSSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
-    val colors = LocalDeepSeekColors.current
+    // 复刻版开关参数：52×32dp 胶囊，ON 绿 #22C55E / OFF 灰 #E5E5E5，白钮 24dp、边距 4、行程 20、160ms
     val offset by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (on) 16.dp else 0.dp,
-        animationSpec = androidx.compose.animation.core.tween(200),
+        targetValue = if (on) 24.dp else 4.dp,
+        animationSpec = androidx.compose.animation.core.tween(160),
         label = "switch-knob",
+    )
+    val track by animateColorAsState(
+        targetValue = if (on) Color(0xFF22C55E) else Color(0xFFE5E5E5),
+        animationSpec = androidx.compose.animation.core.tween(160),
+        label = "switch-track",
     )
     Box(
         Modifier
-            .size(40.dp, 24.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (on) colors.brand else colors.borderStrong)
+            .size(52.dp, 32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(track)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -326,8 +563,9 @@ fun DSSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
     ) {
         Box(
             Modifier
-                .padding(start = 2.dp + offset, top = 2.dp)
-                .size(20.dp)
+                .offset(x = offset)
+                .padding(vertical = 4.dp)
+                .size(24.dp)
                 .shadow(1.dp, CircleShape, ambientColor = Color(0x33000000), spotColor = Color(0x33000000))
                 .clip(CircleShape)
                 .background(Color.White)
@@ -369,7 +607,7 @@ fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            "开启新对话",
+            io.github.citynanflower.deepseekchat.ui.i18n.tr("开启新对话"),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = colors.textPrimary,

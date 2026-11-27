@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <!-- 钻石：黄色填充 + 奶白切面线（对齐 Web IconDiamondFill16，不再被单色 tint 吞掉线条） -->
+    <path android:pathData="M4.6 2.5H11.4L14 6L8 13.5L2 6L4.6 2.5Z" android:fillColor="#FFB700" android:strokeColor="#FFB700" android:strokeWidth="1" android:strokeLineJoin="round" />
+    <path android:pathData="M2 6H14" android:strokeColor="#FFF3DC" android:strokeWidth="1.1" />
+    <path android:pathData="M5.8 6L8 13.2L10.2 6" android:strokeColor="#FFF3DC" android:strokeWidth="1.1" android:strokeLineJoin="round" />
+    <path android:pathData="M4.6 2.5L5.8 6M11.4 2.5L10.2 6" android:strokeColor="#FFF3DC" android:strokeWidth="1.1" android:strokeLineJoin="round" />
+</vector>

@@ -34,7 +34,11 @@ object PortableArchive {
 
     class ArchiveException(message: String) : Exception(message)
 
-    fun write(bundle: PortableBundle, output: OutputStream) {
+    fun write(
+        bundle: PortableBundle,
+        output: OutputStream,
+        imageFiles: Map<String, java.io.File> = emptyMap(),
+    ) {
         ZipOutputStream(output).use { zip ->
             zip.setMethod(ZipOutputStream.STORED)
             put(zip, MANIFEST_PATH, portableJson.encodeToString(PortableManifest()).encodeToByteArray())
@@ -49,7 +53,87 @@ object PortableArchive {
             for ((path, bytes) in bundle.images) {
                 put(zip, path, bytes)
             }
+            // 导出大附件：文件流式写 ZIP，不整包进内存
+            for ((path, file) in imageFiles) {
+                putFile(zip, path, file)
+            }
         }
+    }
+
+    /**
+     * ZipFile 读取：JSON 条目上限 32MB。
+     * streamImages=true 时图片条目**只登记名称不读字节**，由调用方逐一流式落盘，
+     * 支持官方全量导出的大包（图片总量不再受内存上限约束）。
+     */
+    fun readZip(file: java.io.File, streamImages: Boolean = false): PortableBundle {
+        val sessions = LinkedHashMap<String, PortableSession>()
+        val images = LinkedHashMap<String, ByteArray>()
+        val imageNames = mutableListOf<String>()
+        var index = emptyList<PortableIndexEntry>()
+        var manifestSeen = false
+        var imageTotal = 0L
+        val jsonLimit = 32L * 1024 * 1024
+        java.util.zip.ZipFile(file).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.isDirectory) continue
+                val name = entry.name.replace('\\', '/')
+                if (name.startsWith("/") || name.contains("..")) throw ArchiveException("归档路径不合法：$name")
+                when {
+                    name == MANIFEST_PATH -> {
+                        if (entry.size > jsonLimit) throw ArchiveException("条目过大：$name")
+                        val root = parseObject(zip.getInputStream(entry).use { it.readBytes() }, "manifest.json")
+                        val version = root["export_format_version"]?.jsonPrimitive?.int
+                            ?: throw ArchiveException("manifest 缺少 export_format_version")
+                        if (version != PORTABLE_FORMAT_VERSION && version != LEGACY_FORMAT_VERSION_V4) {
+                            throw ArchiveException("归档格式版本无效：$version")
+                        }
+                        manifestSeen = true
+                    }
+                    name == INDEX_PATH -> {
+                        if (entry.size > jsonLimit) throw ArchiveException("条目过大：$name")
+                        val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                        val array = kotlinx.serialization.json.Json.parseToJsonElement(bytes.decodeToString()) as? kotlinx.serialization.json.JsonArray
+                            ?: throw ArchiveException("会话索引格式无效")
+                        index = array.map { portableJson.decodeFromJsonElement(PortableIndexEntry.serializer(), it) }
+                    }
+                    name.startsWith(SESSIONS_DIR) && name.endsWith(".json") -> {
+                        if (entry.size > jsonLimit) throw ArchiveException("会话文件过大：$name")
+                        val id = name.removePrefix(SESSIONS_DIR).removeSuffix(".json")
+                        if (id.isBlank() || id.contains('/')) throw ArchiveException("会话 ID 不合法：$id")
+                        sessions[id] = parseSession(zip.getInputStream(entry).use { it.readBytes() }, id)
+                    }
+                    name.startsWith(SESSIONS_DIR) && name.contains(FILES_SUFFIX) -> {
+                        if (streamImages) {
+                            imageNames += name
+                        } else {
+                            if (entry.size > jsonLimit) throw ArchiveException("附件过大：$name")
+                            imageTotal += entry.size
+                            if (imageTotal > 96L * 1024 * 1024) throw ArchiveException("附件总量超过 96MB 上限")
+                            images[name] = zip.getInputStream(entry).use { it.readBytes() }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        if (!manifestSeen) throw ArchiveException("归档缺少 manifest.json")
+        val ordered = sessions.values.toList()
+        return PortableBundle(
+            sessions = ordered,
+            index = index.ifEmpty {
+                ordered.map { session ->
+                    PortableIndexEntry(
+                        id = session.id, title = session.title, pinned = session.pinned,
+                        message_count = session.messages.size,
+                        inserted_at = session.inserted_at, updated_at = session.updated_at,
+                    )
+                }
+            },
+            images = images,
+            imageNames = imageNames,
+        )
     }
 
     fun read(input: InputStream): PortableBundle {
@@ -218,6 +302,26 @@ object PortableArchive {
     private fun parseObject(bytes: ByteArray, name: String): JsonObject = runCatching {
         kotlinx.serialization.json.Json.parseToJsonElement(bytes.decodeToString()).jsonObject
     }.getOrElse { throw ArchiveException("无法解析 $name") }
+
+    /** 流式写入大文件（STORE 需要预知 size/CRC，先扫一遍文件再写）。 */
+    private fun putFile(zip: ZipOutputStream, name: String, file: java.io.File) {
+        val entry = ZipEntry(name)
+        entry.size = file.length()
+        entry.compressedSize = entry.size
+        val crc = java.util.zip.CRC32()
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                crc.update(buf, 0, n)
+            }
+        }
+        entry.crc = crc.value
+        zip.putNextEntry(entry)
+        file.inputStream().use { it.copyTo(zip, 64 * 1024) }
+        zip.closeEntry()
+    }
 
     private fun put(zip: ZipOutputStream, name: String, bytes: ByteArray) {
         val entry = ZipEntry(name)

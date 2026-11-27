@@ -60,6 +60,65 @@ class DeepSeekClient(
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    // 附件上传单独放宽到官方 120s 上传窗口：100MB 文档在慢网下 60s 会被写超时打断
+    private val uploadHttp = http.newBuilder()
+        .writeTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .build()
+
+    /**
+     * 时区解析：按出口 IP 取所在时区（ipapi.co，纯文本返回）；失败/离线回落设备时区。
+     * 只发一次 HTTPS 请求，不含任何用户内容；结果进程内缓存。
+     * 用途：latest_reminder 的日期/星期不能跟随系统时区（设备语言 en-US 不等于在美国）。
+     */
+    @Volatile
+    private var timeZoneCache: java.time.ZoneId? = null
+
+    fun timeZone(): java.time.ZoneId = timeZoneCache ?: java.time.ZoneId.systemDefault()
+
+    suspend fun refreshTimeZone(): java.time.ZoneId = withContext(Dispatchers.IO) {
+        timeZoneCache?.let { return@withContext it }
+        val probe = http.newBuilder()
+            .connectTimeout(2, TimeUnit.SECONDS)
+            .readTimeout(2, TimeUnit.SECONDS)
+            .build()
+        fun fetchText(url: String): String? = runCatching {
+            val request = Request.Builder().url(url).header("Accept", "*/*").build()
+            probe.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else response.body?.string()
+            }
+        }.getOrNull()
+
+        // 1) ipapi.co：纯文本 IANA 时区
+        val fromIpapi = runCatching {
+            fetchText("https://ipapi.co/timezone/")?.trim()?.let { java.time.ZoneId.of(it) }
+        }.getOrNull()
+        // 2) worldtimeapi：JSON 里的 timezone 字段
+        val fromWorldTime = if (fromIpapi != null) null else runCatching {
+            val raw = fetchText("https://worldtimeapi.org/api/ip") ?: return@runCatching null
+            val zone = raw.substringAfter("\"timezone\"", "")
+                .substringAfter(':', "")
+                .trim()
+                .trim('"')
+                .substringBefore('"')
+                .takeIf { it.isNotBlank() }
+            zone?.let { java.time.ZoneId.of(it) }
+        }.getOrNull()
+        // 3) Cloudflare trace：只给国家码；中国 → 北京时间（其余回落设备时区）
+        val fromCountry = if (fromIpapi != null || fromWorldTime != null) null else runCatching {
+            val trace = fetchText("https://www.cloudflare.com/cdn-cgi/trace") ?: return@runCatching null
+            val loc = trace.lineSequence().firstOrNull { it.startsWith("loc=") }?.removePrefix("loc=")?.trim()
+            if (loc == "CN") java.time.ZoneId.of("Asia/Shanghai") else null
+        }.getOrNull()
+
+        val resolved = fromIpapi
+            ?: fromWorldTime
+            ?: fromCountry
+            ?: java.time.ZoneId.systemDefault()
+        timeZoneCache = resolved
+        resolved
+    }
+
     /** GET /models：只校验 Key，不产生费用。 */
     suspend fun verifyKey(apiKey: String): Unit = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -166,7 +225,7 @@ class DeepSeekClient(
             .header("anthropic-beta", FILES_BETA)
             .post(form)
             .build()
-        http.newCall(request).execute().use { response ->
+        uploadHttp.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw ApiException(response.code, readErrorMessage(raw))
             val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
@@ -198,7 +257,7 @@ class DeepSeekClient(
             .header("Authorization", "Bearer $apiKey")
             .get()
             .build()
-        http.newCall(request).execute().use { response ->
+        uploadHttp.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw ApiException(response.code, readErrorMessage(raw))
             val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
@@ -233,7 +292,7 @@ class DeepSeekClient(
             .header("Authorization", "Bearer $apiKey")
             .post(form)
             .build()
-        http.newCall(request).execute().use { response ->
+        uploadHttp.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw ApiException(response.code, readErrorMessage(raw))
             val text = runCatching {
@@ -272,6 +331,37 @@ class DeepSeekClient(
         }
     }
 
+    /**
+     * POST /v1/tools/tts：流式读取裸 PCM（边收边播，首帧到达即出声）。
+     * 阻塞式 read/close，请在 IO 线程调用；close() 立即断开（用于打断）。
+     */
+    fun synthesizeStream(apiKey: String, text: String, voiceId: String): TtsStream {
+        val payload = buildJsonObject {
+            put("text", text)
+            put("voice_id", voiceId)
+            put("format", "pcm")
+            put("filter_markdown", true)
+        }
+        val request = Request.Builder()
+            .url("$baseUrl/v1/tools/tts")
+            .header("Authorization", "Bearer $apiKey")
+            .header("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(JSON))
+            .build()
+        val call = http.newCall(request)
+        val response = call.execute()
+        if (!response.isSuccessful) {
+            val raw = response.body?.string().orEmpty()
+            response.close()
+            throw ApiException(response.code, readErrorMessage(raw))
+        }
+        val source = response.body?.source() ?: run {
+            response.close()
+            throw ApiException(response.code, "TTS 响应体为空")
+        }
+        return TtsStream(call, source, response)
+    }
+
     private fun parseEvent(raw: String): StreamEvent? {
         val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
         val error = (root["error"] as? JsonObject)
@@ -291,5 +381,21 @@ class DeepSeekClient(
         const val DEFAULT_ORIGIN = "https://api.deepseek.com"
         private const val FILES_BETA = "files-api-2025-04-14"
         private val JSON = "application/json; charset=utf-8".toMediaType()
+    }
+}
+
+/** 流式 TTS 响应：阻塞式逐块读取裸 PCM；close() 断开连接并释放资源。 */
+class TtsStream(
+    private val call: okhttp3.Call,
+    private val source: okio.BufferedSource,
+    private val response: okhttp3.Response,
+) {
+    /** 读取下一块到 buffer；返回读取字节数，流结束返回 -1。 */
+    fun read(buffer: ByteArray): Int = source.read(buffer, 0, buffer.size).toInt()
+
+    fun close() {
+        runCatching { source.close() }
+        runCatching { call.cancel() }
+        response.close()
     }
 }

@@ -123,8 +123,16 @@ fun buildMessageRequest(
     tools: List<String> = emptyList(),
     safetyCheck: Boolean = true,
     title: Boolean = false,
+    /**
+     * pro 的 Anthropic 标准服务端搜索工具：非空时写入
+     * `{"type":"web_search_20250305","name":"web_search","max_uses":N}`。
+     * flash 的 DeepSeek 扩展工具（[tools]）与标准工具不同时出现。
+     */
+    webSearchMaxUses: Int? = null,
 ): JsonObject = buildJsonObject {
     put("model", model.wire)
+    // Anthropic 兼容 Messages 默认 stream=false（返回普通 JSON），必须显式要求事件流
+    put("stream", true)
     put("system", system)
     put("messages", JsonArray(messages))
     put(
@@ -148,6 +156,20 @@ fun buildMessageRequest(
                         }
                     )
                 }
+            },
+        )
+    }
+    if (webSearchMaxUses != null) {
+        put(
+            "tools",
+            buildJsonArray {
+                add(
+                    buildJsonObject {
+                        put("type", "web_search_20250305")
+                        put("name", "web_search")
+                        put("max_uses", webSearchMaxUses)
+                    }
+                )
             },
         )
     }
