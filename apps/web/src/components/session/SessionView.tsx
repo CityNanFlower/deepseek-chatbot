@@ -117,7 +117,7 @@ export const SessionView = ({
   return (
     <div className={styles.view}>
       {isMobile ? (
-        <MobileHeader title={title} />
+        <MobileHeader title={title} onShare={() => openShareSelect(session.id)} />
       ) : (
         <SessionHeader
           session={session}

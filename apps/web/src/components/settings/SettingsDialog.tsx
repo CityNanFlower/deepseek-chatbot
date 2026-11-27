@@ -2,22 +2,26 @@ import clsx from 'clsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconBackOutline20,
-  IconBrowseOutline16,
+  IconAppearanceOutline16,
   IconCameraOutline20,
+  IconChevronLeftOutline20,
   IconChevronRightOutline14,
   IconCloseOutline16,
   IconDarkOutline16,
   IconDataOutline16,
   IconDownloadOutline16,
   IconFollowsystemOutline16,
-  IconFontAA16,
+  IconFontSizeOutline16,
   IconGlobeLanguageOutline14,
+  IconHelpCircleOutline16,
   IconInfoOutline16,
   IconLightOutline16,
-  IconPersonalizeOutline16,
+  IconLocationOutline16,
+  IconPersonalizeWandOutline16,
   IconPlayMediaOutline16,
   IconRightUpOutline14,
   IconSettingsOutline16,
+  IconAgreementOutline16,
   IconSlidersOutline16,
   IconUploadOutline14,
   IconUserOutline16,
@@ -44,13 +48,13 @@ import {
   FONT_SCALES,
   isChineseBrowser,
   STANDARD_FONT_SCALE,
-  setAutoReadAloud,
   setAutoMemory,
   setAvatar,
   setFontSizeFollowSystem,
   setFontSizeScale,
   setDefaultModeId,
   setHaptics,
+  setMinorMode,
   setShowModeSelector,
   setThinkingAutoCollapse,
   setLocale,
@@ -82,9 +86,11 @@ import { VoiceDrawer } from './VoiceDrawer.js'
 import { ExportPicker } from './ExportPicker.js'
 import { PresetManager, PresetManagerView } from './PresetManager.js'
 import { SharedSessions, SharedSessionsView } from './SharedSessions.js'
+import { WhaleMark } from '../brand/WhaleMark.js'
 import { pushEscLayer } from '../../app/shortcuts.js'
 import { getInnerBack } from './settingsBackState.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
+import { closeMobileSider } from '../sider/mobileSiderState.js'
 import styles from './Settings.module.css'
 
 /**
@@ -133,7 +139,7 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
   // 预设管理同样是设置内子页面（#4）
   const [presetView, setPresetView] = useState(false)
   // 移动端整页设置：根页分组卡片，行进入子页；分享记录挂在数据管理下
-  // 从上下文状态卡打开时直接进上下文管理器子页
+  // 从上下文状态卡打开时直接进上下文与记忆子页
   const [mobileSub, setMobileSub] = useState<MobileSub | null>(() => {
     const requested = useSettingsDialog.getState().mobileSub
     return isMobile && requested ? requested : null
@@ -149,13 +155,43 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
   const historyImport = useHistoryImport()
   const historyDelete = useHistoryDelete()
   const ttsVoice = useSettings((state) => state.ttsVoice)
+  const minorMode = useSettings((state) => state.minorMode)
   const replacingHistory = useChatStore((state) => state.importingHistory)
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
   const close = () => {
     if (!historyDelete.busy) {
       closeSettings()
+      // 返回直接落到对话页：设置关闭时收起 underneath 的边栏
+      closeMobileSider()
     }
   }
+  // 移动端滚动时：顶栏出现深灰描边并收窄（随返回键一起变化）
+  const [headerScrolled, setHeaderScrolled] = useState(false)
+  // 切换子页时回到顶部：避免「从设置进上下文与记忆打开在按会话查看」这类残留定位
+  const pageBodyRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (pageBodyRef.current) {
+      pageBodyRef.current.scrollTop = 0
+    }
+  }, [mobileSub])
+  // 居中黑底白字小弹窗（未成年模式/检查更新结果等），1.8s 自动消失
+  const [blackTip, setBlackTip] = useState<string | null>(null)
+  const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const showBlackTip = (text: string) => {
+    setBlackTip(text)
+    if (tipTimer.current) {
+      clearTimeout(tipTimer.current)
+    }
+    tipTimer.current = setTimeout(() => setBlackTip(null), 1800)
+  }
+  const checkForUpdate = () => {
+    if (appVersion() && appVersion() !== LATEST_APP_VERSION) {
+      setUpdateDialog(true)
+    } else {
+      showBlackTip(t('checkUpdateUpToDate'))
+    }
+  }
+  const [updateDialog, setUpdateDialog] = useState(false)
   /**
    * 返回上一级（双端返回键与 Esc 共用同一套层级）：
    * 最内层（预设编辑器等）→ 子页父级 → 根页关闭。
@@ -233,21 +269,12 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
             <AutoMemorySetting />
             <DefaultModeSetting />
             <PresetManager onOpen={() => setPresetView(true)} />
-            {personalizeRows.map((key) => (
-              <SettingCell
-                key={key}
-                label={t(key)}
-                status={null}
-                action={<span className={styles.soonBadge}>{t('comingSoon')}</span>}
-              />
-            ))}
           </>
         ) : section === 'general' ? (
           <>
             <ThemeSetting />
             <LocaleSetting />
             <TtsVoiceSetting />
-            <AutoReadAloudSetting />
             <LocationSetting />
           </>
         ) : section === 'data' ? (
@@ -289,12 +316,18 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
             styles.pageTinted
           )}
         >
-          <div className={clsx(styles.pageHeader, styles.pageHeaderCenter)}>
+          <div
+            className={clsx(
+              styles.pageHeader,
+              styles.pageHeaderCenter,
+              headerScrolled && styles.pageHeaderScrolled
+            )}
+          >
             <IconButton
-              size="xl"
+              size="xs"
               tone="primary"
               className={styles.pageBack}
-              icon={<IconBackOutline20 />}
+              icon={<IconChevronLeftOutline20 />}
               aria-label={t('back')}
               onClick={backOneLevel}
             />
@@ -302,13 +335,30 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
               {mobileSub === null ? t('settings') : t(mobileSubTitles[mobileSub])}
             </div>
           </div>
-          <div className={styles.pageBody}>
+          <div
+            ref={pageBodyRef}
+            className={styles.pageBody}
+            onScroll={(event) => {
+              const top = event.currentTarget.scrollTop
+              setHeaderScrolled((prev) => {
+                const next = top > 2
+                return next === prev ? prev : next
+              })
+            }}
+          >
             {mobileSub === null ? (
               <MobileSettingsRoot
-                onOpen={setMobileSub}
+                onOpen={(sub) => {
+                  // 从设置进入上下文与记忆：不预选当前会话（顶部概览开始）
+                  if (sub === 'context') {
+                    useSettingsDialog.setState({ contextFromSession: false })
+                  }
+                  setMobileSub(sub)
+                }}
                 onOpenSheet={setMobileSheet}
                 onOpenVoice={() => setVoiceDrawer(true)}
                 onOpenLocation={() => setLocationSheet(true)}
+                onCheckUpdate={checkForUpdate}
               />
             ) : mobileSub === 'shared' ? (
               <SharedSessionsView />
@@ -318,6 +368,11 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
                   <AvatarSetting />
                   <UserNameSetting />
                   <PlatformLinkRow label={t('settingsMoreAccount')} path={PLATFORM_LINKS.account} />
+                  <MobileNavRow
+                    label={t('settingsMinorMode')}
+                    value={minorMode ? t('settingsMinorModeOn') : t('settingsMinorModeOff')}
+                    onClick={() => setMobileSub('minor')}
+                  />
                 </div>
                 <div className={styles.mCard}>
                   <ApiKeyField editor={apiKeyEditor} />
@@ -360,22 +415,66 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
               <div className={styles.mCard}>
                 <ContextManager />
               </div>
+            ) : mobileSub === 'agreement' ? (
+              <AgreementPage />
+            ) : mobileSub === 'minor' ? (
+              <MinorModePage onDone={() => setMobileSub('account')} showTip={showBlackTip} />
+            ) : mobileSub === 'help' ? (
+              <HelpFeedbackPage />
             ) : mobileSub === 'personalize' ? (
               <>
-                <div className={styles.mCard}>
-                  <ThinkingCollapseSetting />
-                  <AutoMemorySetting />
-                  <DefaultModeSetting />
-                  <PresetManager onOpen={() => setMobileSub('presets')} />
+                <div className={styles.mGroup}>
+                  <div className={styles.mGroupLabel}>{t('settingsPersonalGroupDialog')}</div>
+                  <div className={styles.mCard}>
+                    <ThinkingCollapseSetting />
+                    <DefaultModeSetting />
+                  </div>
                 </div>
-                <div className={styles.mCard}>
-                  {personalizeRows.map((row) => (
-                    <MobileComingRow key={row} label={t(row)} />
-                  ))}
+                <div className={styles.mGroup}>
+                  <div className={styles.mGroupLabel}>{t('settingsPersonalGroupMemory')}</div>
+                  <div className={styles.mCard}>
+                    <AutoMemorySetting />
+                  </div>
+                </div>
+                <div className={styles.mGroup}>
+                  <div className={styles.mGroupLabel}>{t('settingsPersonalGroupCreate')}</div>
+                  <div className={styles.mCard}>
+                    <PresetManager onOpen={() => setMobileSub('presets')} />
+                  </div>
                 </div>
               </>
             ) : null}
           </div>
+          {blackTip ? (
+            <div className={styles.blackTip} role="status">
+              {blackTip}
+            </div>
+          ) : null}
+          {updateDialog ? (
+            <Modal
+              title={t('checkUpdateFoundTitle')}
+              closable
+              className={styles.updateDialog}
+              onClose={() => setUpdateDialog(false)}
+            >
+              <div className={styles.updateBody}>
+                <WhaleMark size={44} />
+                <div
+                  className={styles.updateVersion}
+                >{`${LATEST_APP_VERSION}(${APP_VERSION_CODE})`}</div>
+                <div className={styles.updateLog}>{UPDATE_CHANGELOG}</div>
+              </div>
+              <Button
+                className={styles.updateAction}
+                onClick={() => {
+                  window.open(UPDATE_DOWNLOAD_URL, '_blank', 'noopener,noreferrer')
+                  setUpdateDialog(false)
+                }}
+              >
+                {t('checkUpdateGoDownload')}
+              </Button>
+            </Modal>
+          ) : null}
           <Modal
             open={locationSheet}
             title={t('settingsLocation')}
@@ -457,6 +556,246 @@ const SettingsContent = ({ exiting }: { exiting: boolean }) => {
       <ImportConfirm open={historyImport.file !== null} historyImport={historyImport} />
       <DeleteAllConfirm open={historyDelete.opened} historyDelete={historyDelete} />
     </>
+  )
+}
+
+/** ===== 服务协议 / 未成年人模式 / 帮助与反馈 ===== */
+
+/** 服务协议正文（中文为准，英文页暂用同一文案）：内容针对本应用撰写 */
+const AGREEMENT_SECTIONS: { titleKey: TranslationKey; items: string[] }[] = [
+  {
+    titleKey: 'agreementUserTitle',
+    items: [
+      '本应用是基于官方开源示例开发的非官方 DeepSeek 客户端，与深度求索公司无关联；「DeepSeek」名称仅作描述性使用。',
+      '本应用采用 BYOK（自带密钥）模式：你需要自行在 DeepSeek 开放平台申请并配置 API Key，应用不代登录、不自动创建密钥。',
+      '你通过本应用发送的内容由你的 API Key 直连官方接口处理，请遵守官方服务条款与适用法律，不得生成违法违规内容。',
+      '本应用按「现状」提供，开发者不对服务可用性与输出准确性作担保；使用产生的费用由你的账户自行承担。',
+    ],
+  },
+  {
+    titleKey: 'agreementPrivacyTitle',
+    items: [
+      '本应用不收集、不上传任何个人信息；所有对话、附件与设置仅保存在你的设备本地。',
+      'API Key 仅保存在本机（可随时删除），不进日志、埋点、崩溃上报或归档分享。',
+      '应用不接入任何统计/分析 SDK，也不请求账号登录。',
+      '使用「删除所有历史对话」或卸载应用后，本地数据将被清除且无法找回。',
+    ],
+  },
+  {
+    titleKey: 'agreementThirdPartyTitle',
+    items: [
+      '本应用不向任何第三方共享你的个人信息，无内嵌第三方统计或广告 SDK。',
+      '唯一的外部传输：在你主动发送消息或上传附件时，由你的 API Key 直连 DeepSeek 开放平台接口传输必要的对话内容；除此之外没有其他网络请求目的。',
+    ],
+  },
+  {
+    titleKey: 'agreementCollectTitle',
+    items: [
+      '不收集：姓名、手机号、精确定位、设备标识符、广告标识符等信息。',
+      '仅本机保存（不上传）：API Key、会话与消息、附件、设置项（语言/主题/字号/用户名/头像/出生年月等）。',
+      '出生年月仅用于在本机计算未成年人模式，不会公开或上传。',
+    ],
+  },
+  {
+    titleKey: 'agreementPermissionTitle',
+    items: [
+      '网络访问：直连 DeepSeek 开放平台接口（发送消息、上传附件、查询余额）。',
+      '本地存储：保存会话、附件与设置。',
+      '震动：操作反馈提示（可关闭）。',
+      '相机/相册：拍摄或选择图片作为附件（按需授权）。',
+      '麦克风：语音输入与朗读（按需授权）。',
+    ],
+  },
+]
+
+/** 服务协议子页：应用协议/隐私/共享清单/收集清单/权限 */
+const AgreementPage = () => {
+  const t = useTranslate()
+  return (
+    <>
+      {AGREEMENT_SECTIONS.map((section) => (
+        <div key={section.titleKey} className={styles.mGroup}>
+          <div className={styles.mGroupLabel}>{t(section.titleKey)}</div>
+          <div className={styles.mCard}>
+            <div className={styles.agreementBody}>
+              {section.items.map((item, index) => (
+                <p key={index}>{item}</p>
+              ))}
+            </div>
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+const MINOR_WHEEL_ITEM = 40
+
+/** 滚轮列：scroll-snap + 3D 透视（密码锁手感），居中项黑字，其余灰字 */
+const MinorWheel = ({
+  values,
+  selected,
+  onSelect,
+  suffix,
+  align,
+}: {
+  values: number[]
+  selected: number
+  onSelect: (value: number) => void
+  suffix: string
+  align: 'start' | 'end'
+}) => {
+  const ref = useRef<HTMLDivElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const raf = useRef(0)
+  const [index, setIndex] = useState(() => Math.max(0, values.indexOf(selected)))
+
+  // 距中心越远：rotateX 越大、越小、越透明 → 密码锁滚轮手感
+  const apply3D = () => {
+    const el = ref.current
+    if (!el) {
+      return
+    }
+    const center = el.clientHeight / 2
+    Array.from(el.children).forEach((child) => {
+      const item = child as HTMLElement
+      const offset =
+        (item.offsetTop + MINOR_WHEEL_ITEM / 2 - center - el.scrollTop) / MINOR_WHEEL_ITEM
+      const clamped = Math.max(-3.5, Math.min(3.5, offset))
+      item.style.transform = `rotateX(${clamped * -10}deg) scale(${1 - Math.abs(clamped) * 0.04})`
+      item.style.opacity = `${Math.max(0.45, 1 - Math.abs(clamped) * 0.13)}`
+    })
+  }
+
+  // 初次挂载：按真实几何把选中项滚到正中（对任意留白/行高都成立）
+  useEffect(() => {
+    const el = ref.current
+    if (el) {
+      const target = el.children[values.indexOf(selected)] as HTMLElement | undefined
+      if (target) {
+        el.scrollTop = Math.max(0, target.offsetTop + target.offsetHeight / 2 - el.clientHeight / 2)
+      }
+    }
+    apply3D()
+    // 仅挂载时定位
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <div
+      ref={ref}
+      className={styles.wheelScroll}
+      style={{ justifyContent: align === 'end' ? 'flex-end' : 'flex-start' }}
+      onScroll={(event) => {
+        cancelAnimationFrame(raf.current)
+        raf.current = requestAnimationFrame(apply3D)
+        const el = event.currentTarget
+        if (timer.current) {
+          clearTimeout(timer.current)
+        }
+        timer.current = setTimeout(() => {
+          const next = Math.min(
+            values.length - 1,
+            Math.max(0, Math.round(el.scrollTop / MINOR_WHEEL_ITEM))
+          )
+          setIndex(next)
+          if (values[next] !== selected) {
+            onSelect(values[next])
+          }
+        }, 120)
+      }}
+    >
+      {values.map((value, itemIndex) => (
+        <div
+          key={value}
+          className={clsx(styles.wheelItem, itemIndex === index && styles.wheelItemOn)}
+        >
+          {value}
+          {suffix}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** 未成年人模式子页：出生年月滚轮 + 确认；按年龄开启/关闭并黑弹窗提示 */
+const MinorModePage = ({
+  onDone,
+  showTip,
+}: {
+  onDone: () => void
+  showTip: (text: string) => void
+}) => {
+  const t = useTranslate()
+  const now = new Date()
+  const years = Array.from({ length: now.getFullYear() - 1949 }, (_, index) => 1950 + index)
+  const months = Array.from({ length: 12 }, (_, index) => index + 1)
+  const [year, setYear] = useState(now.getFullYear() - 20)
+  const [month, setMonth] = useState(now.getMonth() + 1)
+
+  const confirm = () => {
+    // 满 18 周岁的时点 = 出生月 1 日 + 18 年
+    const adultAt = new Date(year, month - 1, 1)
+    adultAt.setFullYear(adultAt.getFullYear() + 18)
+    const isAdult = Date.now() >= adultAt.getTime()
+    setMinorMode(!isAdult)
+    showTip(t(isAdult ? 'minorModeOffToast' : 'minorModeOnToast'))
+    onDone()
+  }
+
+  return (
+    <>
+      <div className={styles.minorHead}>
+        <div className={styles.minorTitle}>{t('minorModeTitle')}</div>
+        <div className={styles.minorDesc}>{t('minorModeDesc')}</div>
+      </div>
+      <div className={styles.minorWheelsLabel}>{t('minorModeBirthLabel')}</div>
+      <div className={styles.minorWheels}>
+        <div className={styles.wheelBand} />
+        <MinorWheel
+          values={years}
+          selected={year}
+          onSelect={setYear}
+          suffix={t('minorModeYearSuffix')}
+          align="end"
+        />
+        <MinorWheel
+          values={months}
+          selected={month}
+          onSelect={setMonth}
+          suffix={t('minorModeMonthSuffix')}
+          align="start"
+        />
+      </div>
+      <button type="button" className={styles.minorConfirm} onClick={confirm}>
+        {t('confirm')}
+      </button>
+    </>
+  )
+}
+
+/** 帮助与反馈子页：FAQ 随 App 内容同步补全，先提供反馈入口 */
+const HelpFeedbackPage = () => {
+  const t = useTranslate()
+  return (
+    <div className={styles.mCard}>
+      <div className={styles.helpIntro}>{t('agreementFeedbackDesc')}</div>
+      <button
+        type="button"
+        className={styles.mRow}
+        onClick={() => {
+          window.open(
+            'https://github.com/citynanflower/deepseek-chatbot/issues/new/choose',
+            '_blank',
+            'noopener,noreferrer'
+          )
+        }}
+      >
+        <span className={styles.mRowLabel}>{t('agreementGoIssues')}</span>
+        <span className={styles.mChevron}>
+          <IconRightUpOutline14 />
+        </span>
+      </button>
+    </div>
   )
 }
 
@@ -683,21 +1022,6 @@ const TtsVoiceSetting = () => {
   )
 }
 
-/** 自动朗读：回复完成后自动 TTS，与顶栏开关同一设置 */
-const AutoReadAloudSetting = () => {
-  const t = useTranslate()
-  const autoReadAloud = useSettings((state) => state.autoReadAloud)
-  return (
-    <SettingCell
-      label={t('autoReadAloud')}
-      status={null}
-      action={
-        <Switch on={autoReadAloud} onChange={setAutoReadAloud} ariaLabel={t('autoReadAloud')} />
-      }
-    />
-  )
-}
-
 /** 覆盖导入的二次确认，叠在设置弹窗上 */
 const ImportConfirm = ({
   open,
@@ -780,12 +1104,25 @@ const ThemeSetting = () => {
   )
 }
 
-type MobileSub = 'account' | 'data' | 'shared' | 'fontSize' | 'personalize' | 'presets' | 'context'
+type MobileSub =
+  | 'account'
+  | 'data'
+  | 'shared'
+  | 'fontSize'
+  | 'personalize'
+  | 'presets'
+  | 'context'
+  | 'agreement'
+  | 'minor'
+  | 'help'
 
 /** 移动端子页的父级：返回键回到父级页而不是直接落根页 */
-const mobileParents: Partial<Record<MobileSub, MobileSub>> = {
+const mobileParents: Partial<Record<MobileSub, MobileSub | null>> = {
   shared: 'data',
   presets: 'personalize',
+  minor: 'account',
+  agreement: null,
+  help: null,
 }
 
 const mobileSubTitles: Record<MobileSub, TranslationKey> = {
@@ -796,10 +1133,10 @@ const mobileSubTitles: Record<MobileSub, TranslationKey> = {
   personalize: 'settingsPersonalize',
   presets: 'settingsPresetManagement',
   context: 'settingsContextManager',
+  agreement: 'settingsAboutAgreement',
+  minor: 'settingsMinorMode',
+  help: 'settingsHelpFeedback',
 }
-
-/** 个性化组的占位行：随 #5 等实装逐个点亮（默认模式/预设管理已实装；写作预设并入预设管理） */
-const personalizeRows: TranslationKey[] = ['settingsChatPreference']
 
 /** 默认模式（decisions §5）：新对话的初始模式；创作模式追加模型档位（标准 flash / 强化 pro） */
 /**
@@ -862,6 +1199,14 @@ const DefaultModeSetting = () => {
 const appVersion = (): string =>
   document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? ''
 
+/** 应用版本号（version code）：随构建递增；检查更新时与最新版本常量比对 */
+const APP_VERSION_CODE = 1
+/** 线上最新版本常量：发布新版本时更新；与当前版本不一致即提示更新 */
+const LATEST_APP_VERSION = '0.1.0-rc.1'
+/** 发现新版本弹窗的更新日志与下载地址（GitHub Releases） */
+const UPDATE_CHANGELOG = '本次更新包含稳定性改进与界面细节优化。'
+const UPDATE_DOWNLOAD_URL = 'https://github.com/citynanflower/deepseek-chatbot/releases/latest'
+
 /** 移动端导航行：图标 + 标签 + 当前值 + 箭头 */
 const MobileNavRow = ({
   icon,
@@ -869,13 +1214,13 @@ const MobileNavRow = ({
   value,
   onClick,
 }: {
-  icon: ReactNode
+  icon?: ReactNode
   label: string
   value?: string
   onClick: () => void
 }) => (
   <button type="button" className={styles.mRow} onClick={onClick}>
-    <span className={styles.mRowIcon}>{icon}</span>
+    {icon ? <span className={styles.mRowIcon}>{icon}</span> : null}
     <span className={styles.mRowLabel}>{label}</span>
     {value ? <span className={styles.mRowValue}>{value}</span> : null}
     <span className={styles.mChevron}>
@@ -884,42 +1229,27 @@ const MobileNavRow = ({
   </button>
 )
 
-/** 占位行：置灰 + 「即将上线」徽标，点击提示（设置子项一律不带图标） */
-const MobileComingRow = ({ label }: { label: string }) => {
-  const t = useTranslate()
-  return (
-    <button
-      type="button"
-      className={clsx(styles.mRow, styles.mRowSoon)}
-      onClick={() => showToast({ key: 'comingSoon' })}
-    >
-      <span className={styles.mRowLabel}>{label}</span>
-      <span className={styles.soonBadge}>{t('comingSoon')}</span>
-    </button>
-  )
-}
-
-/** 移动端设置根页：组标签在卡片外，行 = 图标 + 标签 + 当前值 + 箭头；占位行点击提示即将上线 */
+/** 移动端设置根页：组标签在卡片外，行 = 图标 + 标签 + 当前值 + 箭头 */
 const MobileSettingsRoot = ({
   onOpen,
   onOpenSheet,
   onOpenVoice,
   onOpenLocation,
+  onCheckUpdate,
 }: {
   onOpen: (sub: MobileSub) => void
   onOpenSheet: (sheet: 'locale' | 'theme') => void
   onOpenVoice: () => void
   /** 位置信息：悬浮窗（不是子页） */
   onOpenLocation: () => void
+  onCheckUpdate: () => void
 }) => {
   const t = useTranslate()
   const locale = effectiveLocale(useSettings((state) => state.locale))
   const themePreference = useSettings((state) => state.themePreference)
   const ttsVoice = useSettings((state) => state.ttsVoice)
-  const autoReadAloud = useSettings((state) => state.autoReadAloud)
   const haptics = useSettings((state) => state.haptics)
   const location = useSettings((state) => state.location)
-  const userName = useSettings((state) => state.userName)
   const province = provinces.find((item) => item.code === location?.province)
   const locationValue = location
     ? location.region === 'CN'
@@ -936,7 +1266,6 @@ const MobileSettingsRoot = ({
           <MobileNavRow
             icon={<IconUserOutline16 />}
             label={t('settingsAccountManagement')}
-            value={userName.trim() || t('siderUserFallbackName')}
             onClick={() => onOpen('account')}
           />
           <MobileNavRow
@@ -956,7 +1285,7 @@ const MobileSettingsRoot = ({
             onClick={() => onOpenSheet('locale')}
           />
           <MobileNavRow
-            icon={<IconLightOutline16 />}
+            icon={<IconAppearanceOutline16 />}
             label={t('settingsAppearance')}
             value={t(
               themeOptions.find((option) => option.value === themePreference)?.label ??
@@ -965,17 +1294,17 @@ const MobileSettingsRoot = ({
             onClick={() => onOpenSheet('theme')}
           />
           <MobileNavRow
-            icon={<IconFontAA16 />}
+            icon={<IconFontSizeOutline16 />}
             label={t('settingsFontSize')}
             onClick={() => onOpen('fontSize')}
           />
           <MobileNavRow
-            icon={<IconPersonalizeOutline16 />}
+            icon={<IconPersonalizeWandOutline16 />}
             label={t('settingsPersonalize')}
             onClick={() => onOpen('personalize')}
           />
           <MobileNavRow
-            icon={<IconBrowseOutline16 />}
+            icon={<IconLocationOutline16 />}
             label={t('settingsLocation')}
             value={locationValue}
             onClick={onOpenLocation}
@@ -998,20 +1327,13 @@ const MobileSettingsRoot = ({
             value={ttsVoice === 'stella' ? t('settingsTtsVoiceStella') : t('settingsTtsVoiceTide')}
             onClick={onOpenVoice}
           />
-          <div className={styles.mRow}>
-            <span className={styles.mRowIcon}>
-              <IconPlayMediaOutline16 />
-            </span>
-            <span className={styles.mRowLabel}>{t('autoReadAloud')}</span>
-            <Switch on={autoReadAloud} onChange={setAutoReadAloud} ariaLabel={t('autoReadAloud')} />
-          </div>
         </div>
       </div>
       <div className={styles.mGroup}>
         <div className={styles.mGroupLabel}>{t('settingsGroupDeveloper')}</div>
         <div className={styles.mCard}>
           <MobileNavRow
-            icon={<IconWrenchOutline16 />}
+            icon={<IconSlidersOutline16 />}
             label={t('settingsContextManager')}
             onClick={() => onOpen('context')}
           />
@@ -1020,14 +1342,27 @@ const MobileSettingsRoot = ({
       <div className={styles.mGroup}>
         <div className={styles.mGroupLabel}>{t('settingsGroupAbout')}</div>
         <div className={styles.mCard}>
-          <div className={styles.mRow}>
-            <span className={styles.mRowIcon}>
-              <IconInfoOutline16 />
-            </span>
-            <span className={styles.mRowLabel}>{t('settingsAboutVersion')}</span>
-            <span className={styles.mRowValue}>{appVersion()}</span>
-          </div>
-          <div className={styles.aboutNote}>{t('settingsAboutDisclaimer')}</div>
+          <MobileNavRow
+            icon={<IconInfoOutline16 />}
+            label={t('settingsAboutCheckUpdate')}
+            value={`${appVersion()}(${APP_VERSION_CODE})`}
+            onClick={onCheckUpdate}
+          />
+          <MobileNavRow
+            icon={<IconAgreementOutline16 />}
+            label={t('settingsAboutAgreement')}
+            onClick={() => onOpen('agreement')}
+          />
+        </div>
+      </div>
+      {/* 帮助与反馈：独立部分（不属于账户/应用/关于） */}
+      <div className={styles.mGroup}>
+        <div className={styles.mCard}>
+          <MobileNavRow
+            icon={<IconHelpCircleOutline16 />}
+            label={t('settingsHelpFeedback')}
+            onClick={() => onOpen('help')}
+          />
         </div>
       </div>
     </>
@@ -1094,11 +1429,14 @@ const useHistoryImport = () => {
     setBusy(true)
     setStatus(null)
     try {
-      const count = await importHistory(file)
-      const done: Status = {
-        key: count === 1 ? 'historyImportedOne' : 'historyImported',
-        params: { count },
-      }
+      const { imported } = await importHistory(file)
+      const done: Status =
+        imported === 0
+          ? { key: 'historyImportedNone' }
+          : {
+              key: imported === 1 ? 'historyImportedOne' : 'historyImported',
+              params: { count: imported },
+            }
       setStatus(done)
       if (isMobile) {
         showToast(done)
@@ -1117,7 +1455,7 @@ const useHistoryImport = () => {
   return { file, busy, status, select: setFile, cancel: () => setFile(null), confirm }
 }
 
-/** 导入 = 覆盖：用选中文件替换本地全部会话与附件。 */
+/** 导入 = 合并：选中文件与本地会话合并，已存在的会话与附件跳过。 */
 const ImportHistory = ({
   historyImport,
   disabled,
@@ -1367,7 +1705,6 @@ const AvatarSetting = () => {
     return (
       <div className={styles.mRow}>
         <span className={styles.mRowLabel}>{t('settingsAvatar')}</span>
-        <span className={styles.mRowValue}>{t('settingsAvatarHint')}</span>
         <AvatarControl />
       </div>
     )
@@ -1589,7 +1926,7 @@ const PlatformLinkRow = ({ label, path }: { label: string; path: string }) => {
       <button type="button" className={styles.mRow} onClick={() => openPlatform(path)}>
         <span className={styles.mRowLabel}>{label}</span>
         <span className={styles.mRowValue}>{t('settingsGo')}</span>
-        <span className={styles.mChevron}>
+        <span className={clsx(styles.mChevron, styles.goChevron)}>
           <IconRightUpOutline14 />
         </span>
       </button>

@@ -14,9 +14,9 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  /* 双端统一基准：与桌面会话标题 tab（15px/500）一致，保持稳定勿改 */
-  font-size: var(--ds-fs-15);
-  line-height: 22px;
+  /* 官方移动端会话标题：16/24 中等字重 */
+  font-size: var(--ds-fs-16);
+  line-height: 24px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
 }
@@ -27,12 +27,56 @@
   flex-shrink: 0;
 }
 
-.wave {
-  transition: opacity 0.2s ease;
+/* 斜线留白：底色描边先抹出窄空隙，细斜线叠在其上；两者同步 dashoffset 划入/划出 */
+.slashHalo {
+  stroke: var(--dsw-alias-bg-base);
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 0.28s ease;
 }
 
-/* pathLength=1：dashoffset 1→0 即斜线从左上划到右下 */
 .slash {
   stroke-dasharray: 1;
   transition: stroke-dashoffset 0.28s ease;
+}
+
+/* 朗读中：两条音波按 2→1→0→1→2 循环（每档 200ms，与官方 App 一致） */
+.waveInnerPlaying {
+  animation: waveInner 1s steps(1, end) infinite;
+}
+
+.waveOuterPlaying {
+  animation: waveOuter 1s steps(1, end) infinite;
+}
+
+@keyframes waveInner {
+  0%,
+  20% {
+    opacity: 1;
+  }
+
+  40%,
+  40.01% {
+    opacity: 0;
+  }
+
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes waveOuter {
+  0%,
+  20% {
+    opacity: 1;
+  }
+
+  40%,
+  80% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
 }

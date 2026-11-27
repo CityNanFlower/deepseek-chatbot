@@ -1,5 +1,8 @@
 .ds-think-content .ds-markdown {
-  font: var(--dsw-font-markdown-small);
+  font-family: var(--dsw-font-family);
+  font-weight: 400;
+  font-size: calc(14px * var(--ds-font-scale, 1));
+  line-height: calc(24px * var(--ds-font-scale, 1));
   color: var(--dsw-alias-label-secondary);
 
   h1,
@@ -17,11 +20,16 @@
   h4,
   h5,
   h6 {
-    font: var(--dsw-font-markdown-small-strong);
+    font-family: var(--dsw-font-family);
+    font-weight: 600;
+    font-size: calc(14px * var(--ds-font-scale, 1));
+    line-height: calc(24px * var(--ds-font-scale, 1));
   }
 
   code {
-    font: var(--dsw-font-markdown-code-block);
+    font-family: var(--ds-font-family-code);
+    font-size: calc(13px * var(--ds-font-scale, 1));
+    line-height: calc(22px * var(--ds-font-scale, 1));
   }
 
   hr {
@@ -38,10 +46,16 @@
   }
 
   th {
-    font: var(--dsw-font-markdown-small-strong);
+    font-family: var(--dsw-font-family);
+    font-weight: 600;
+    font-size: calc(14px * var(--ds-font-scale, 1));
+    line-height: calc(24px * var(--ds-font-scale, 1));
   }
   td {
-    font: var(--dsw-font-markdown-small);
+    font-family: var(--dsw-font-family);
+    font-weight: 400;
+    font-size: calc(14px * var(--ds-font-scale, 1));
+    line-height: calc(24px * var(--ds-font-scale, 1));
   }
 
   h3 + ul,
@@ -92,5 +106,41 @@
     + .ds-markdown-cite {
       margin-left: 0;
     }
+  }
+}
+
+/* 窄屏 = 复刻版 Android 思考正文参数 */
+@media not all and (min-width: 768px) {
+  .ds-think-content .ds-markdown {
+    font-size: calc(15px * var(--ds-font-scale, 1));
+    line-height: calc(24px * var(--ds-font-scale, 1));
+    color: #7d7f85;
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    .ds-markdown-paragraph {
+      margin: 12px 0;
+    }
+
+    ul,
+    ol {
+      margin: 12px 0;
+    }
+
+    li:not(:first-child) {
+      margin-top: 2px;
+    }
+
+    li > .ds-markdown-paragraph {
+      margin: 2px 0;
+    }
+  }
+
+  body[data-ds-dark-theme] .ds-think-content .ds-markdown {
+    color: var(--dsw-alias-label-tertiary);
   }
 }

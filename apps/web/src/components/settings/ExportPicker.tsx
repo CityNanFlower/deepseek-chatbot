@@ -22,7 +22,14 @@ export const ExportPicker = ({
   const sessions = useChatStore((state) => state.sessions)
   const [ids, setIds] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
-  const allSelected = sessions.length > 0 && ids.length === sessions.length
+  // 内联搜索：在同一页里按标题过滤会话，不另开弹窗/子页
+  const [needle, setNeedle] = useState('')
+  const visible = needle.trim()
+    ? sessions.filter((session) =>
+        (session.title ?? '').toLowerCase().includes(needle.trim().toLowerCase())
+      )
+    : sessions
+  const allSelected = visible.length > 0 && visible.every((session) => ids.includes(session.id))
   const toggle = (id: string) =>
     setIds((previous) =>
       previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id]
@@ -65,10 +72,17 @@ export const ExportPicker = ({
         </>
       }
     >
+      <input
+        className={styles.pickerSearch}
+        value={needle}
+        placeholder={t('searchConversations')}
+        aria-label={t('searchConversations')}
+        onChange={(event) => setNeedle(event.target.value)}
+      />
       <button
         type="button"
         className={styles.pickerAll}
-        onClick={() => setIds(allSelected ? [] : sessions.map((session) => session.id))}
+        onClick={() => setIds(allSelected ? [] : visible.map((session) => session.id))}
       >
         <span className={clsx(styles.check, allSelected && styles.checkOn)}>
           <IconCheckOutline16 />
@@ -76,7 +90,7 @@ export const ExportPicker = ({
         {allSelected ? t('deselectAll') : t('selectAll')}
       </button>
       <div className={styles.pickerList}>
-        {sessions.map((session) => (
+        {visible.map((session) => (
           <button
             key={session.id}
             type="button"

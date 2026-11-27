@@ -271,3 +271,65 @@ export const reportStorageError = (action: string) => (error: unknown) => {
   // eslint-disable-next-line no-console
   console.error(`[storage] ${action} failed`, error)
 }
+
+export type MergeResult = {
+  /** 本次新增的会话摘要（已存在的 id 跳过，不在其中） */
+  summaries: SessionSummary[]
+  imported: number
+  skipped: number
+}
+
+/**
+ * 导入合并：与 commitStaging 不同，不清空正式数据。
+ * - 会话按 id 去重，已存在的跳过（不覆盖本地版本）；
+ * - 文件按 id 去重，已存在的跳过（同名/同 id 附件不覆盖）；
+ * - 新会话写入 sessions + sessionSummaries，新文件写入 files，最后清空暂存。
+ * 全部操作在同一事务内完成，失败时整体回滚。
+ */
+export const mergeStaging = async (): Promise<MergeResult> => {
+  const summaries: SessionSummary[] = []
+  let imported = 0
+  let skipped = 0
+  const tx = (await getDB()).transaction(
+    ['sessions', 'sessionSummaries', 'files', 'sessionsStaging', 'filesStaging'],
+    'readwrite'
+  )
+  try {
+    const sessionStore = tx.objectStore('sessions')
+    const existingSessions = new Set(await sessionStore.getAllKeys())
+    const existingFiles = new Set(await tx.objectStore('files').getAllKeys())
+    for (
+      let cursor = await tx.objectStore('sessionsStaging').openCursor();
+      cursor;
+      cursor = await cursor.continue()
+    ) {
+      const session = cursor.value as Session
+      if (existingSessions.has(session.id)) {
+        skipped += 1
+        continue
+      }
+      await sessionStore.put(session)
+      const summary = storedSummary(session)
+      await tx.objectStore('sessionSummaries').put(summary)
+      summaries.push(toSessionSummary(summary))
+      imported += 1
+    }
+    for (
+      let cursor = await tx.objectStore('filesStaging').openCursor();
+      cursor;
+      cursor = await cursor.continue()
+    ) {
+      const file = cursor.value as StoredFile
+      if (!existingFiles.has(file.id)) {
+        await tx.objectStore('files').put(file)
+      }
+    }
+    await tx.objectStore('sessionsStaging').clear()
+    await tx.objectStore('filesStaging').clear()
+    await tx.done
+  } catch (error) {
+    abortTransaction(tx)
+    throw error
+  }
+  return { summaries, imported, skipped }
+}

@@ -2,11 +2,11 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { effectiveLocale, useTranslate } from '../../i18n/index.js'
 import {
-  IconBackOutline20,
   IconCloseOutline16,
   IconDownloadOutline16,
   IconEllipsisOutline16,
   IconPanelLeftOutline16,
+  IconChevronLeftOutline20,
   IconPinOutline16,
   IconSearchOutline16,
   IconSelectOutline16,
@@ -30,7 +30,6 @@ import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
-import { WhaleMark } from '../brand/WhaleMark.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
@@ -64,6 +63,8 @@ export const Sider = ({
   const [now, setNow] = useState(Date.now)
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
+  // 列表滚离顶部后才显示时间线渐隐，避免盖住首行选中态
+  const [listScrolled, setListScrolled] = useState(false)
   const [deletePending, setDeletePending] = useState(false)
   const searchOpen = useSessionSearch((state) => state.open)
   const query = useSessionSearch((state) => state.query)
@@ -76,7 +77,7 @@ export const Sider = ({
   const avatar = useSettings((state) => state.avatar)
   const displayName = userName.trim() || t('siderUserFallbackName')
   const { needle, hits, searching } = useSessionSearchHits(mobile)
-  const showHits = mobile && !selecting && (searchPageOpen || needle !== '')
+  const showHits = mobile && !selecting && searchPageOpen
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -127,69 +128,30 @@ export const Sider = ({
 
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
-      {mobile ? null : (
-        <div className={styles.top}>
-          <button type="button" className={styles.brand} title={t('newChat')} onClick={newChat}>
-            <WhaleMark size={28} still />
-            <span className={styles.appName}>{t('appNameShort')}</span>
-          </button>
-          <span ref={searchAnchorRef} className={styles.searchAnchor}>
-            <IconButton
-              tone="primary"
-              className={clsx(searchOpen && styles.tabActive)}
-              icon={<IconSearchOutline16 />}
-              tooltip={t('searchConversations')}
-              tooltipPlacement="bottom"
-              onClick={() => setSessionSearchOpen(!searchOpen)}
-            />
-          </span>
-          <IconButton
-            tone="primary"
-            icon={<IconPanelLeftOutline16 />}
-            tooltip={t('collapseSiderbarButton')}
-            tooltipPlacement="bottom"
-            onClick={() => setSiderCollapsed(true)}
-          />
-        </div>
-      )}
-      {mobile ? (
+      {mobile && searchPageOpen ? (
         <div className={styles.searchHeader}>
+          {/* 官方全屏搜索页：返回键 + 无边框输入行（高 60，底部细分割线） */}
+          <IconButton
+            size="xs"
+            tone="primary"
+            icon={<IconChevronLeftOutline20 />}
+            aria-label={t('back')}
+            onClick={() => setSessionSearchOpen(false)}
+          />
           <div className={styles.searchBox}>
-            {/* 半屏放大镜与全屏返回键共用同一槽位，切换全屏时输入框水平位置不变 */}
-            {searchPageOpen ? (
-              <IconButton
-                size="xs"
-                tone="primary"
-                className={styles.searchSlot}
-                icon={<IconBackOutline20 />}
-                aria-label={t('back')}
-                onClick={() => setSessionSearchOpen(false)}
-              />
-            ) : (
-              <span className={clsx(styles.searchIcon, styles.searchSlot)}>
-                <IconSearchOutline16 />
-              </span>
-            )}
+            <span className={styles.searchIcon}>
+              <IconSearchOutline16 />
+            </span>
             <input
               className={styles.searchInput}
               value={query}
               placeholder={t('searchConversations')}
               aria-label={t('searchConversations')}
-              onFocus={() => setSessionSearchOpen(true)}
-              onChange={(event) => {
-                const value = event.target.value
-                setSessionSearchQuery(value)
-                if (value !== '') {
-                  setSessionSearchOpen(true)
-                }
-              }}
+              autoFocus
+              onChange={(event) => setSessionSearchQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
-                  if (searchPageOpen) {
-                    setSessionSearchOpen(false)
-                  } else {
-                    setSessionSearchQuery('')
-                  }
+                  setSessionSearchOpen(false)
                 }
               }}
             />
@@ -205,7 +167,44 @@ export const Sider = ({
             )}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className={styles.top}>
+          <button
+            type="button"
+            className={styles.brand}
+            title={t('newChat')}
+            onClick={() => {
+              newChat()
+              closeMobileSider()
+            }}
+          >
+            <img
+              className={styles.wordmark}
+              src="/brand/deepseek-wordmark.svg"
+              alt={t('appNameShort')}
+            />
+          </button>
+          <span ref={searchAnchorRef} className={styles.searchAnchor}>
+            <IconButton
+              tone="primary"
+              className={clsx(searchOpen && styles.tabActive)}
+              icon={<IconSearchOutline16 />}
+              tooltip={t('searchConversations')}
+              tooltipPlacement="bottom"
+              onClick={() =>
+                mobile ? setSessionSearchOpen(true) : setSessionSearchOpen(!searchOpen)
+              }
+            />
+          </span>
+          <IconButton
+            tone="primary"
+            icon={<IconPanelLeftOutline16 />}
+            tooltip={t('collapseSiderbarButton')}
+            tooltipPlacement="bottom"
+            onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
+          />
+        </div>
+      )}
       {showHits ? null : (
         <button
           type="button"
@@ -252,12 +251,20 @@ export const Sider = ({
           />
         </div>
       ) : null}
-      <div className={styles.listWrap}>
-        <div className={styles.list}>
+      <div className={clsx(styles.listWrap, listScrolled && styles.listScrolled)}>
+        <div
+          className={styles.list}
+          onScroll={(event) => {
+            const scrolled = event.currentTarget.scrollTop > 2
+            setListScrolled((prev) => (scrolled === prev ? prev : scrolled))
+          }}
+        >
           {showHits ? (
             searching ? (
               <div className={styles.searchStatus}>{t('searchConversationsSearching')}</div>
-            ) : needle === '' ? null : hits.length === 0 ? (
+            ) : needle === '' ? (
+              <div className={styles.searchStatus}>{t('searchConversationsHint')}</div>
+            ) : hits.length === 0 ? (
               <div className={styles.searchStatus}>{t('searchConversationsEmpty')}</div>
             ) : (
               hits.map((hit) => (
@@ -318,7 +325,10 @@ export const Sider = ({
             type="button"
             className={styles.userTab}
             aria-label={t('settings')}
-            onClick={() => openSettings('account')}
+            onClick={() => {
+              closeMobileSider()
+              openSettings('account')
+            }}
           >
             <span className={styles.userAvatar}>
               {avatar ? (
@@ -378,15 +388,22 @@ export const Sider = ({
   )
 }
 
-/** 移动端推挤式边栏：常驻挂载，开合由 transform 过渡，主页面被顶到右侧；全屏搜索时抽屉原地铺满视口。 */
+/** 移动端覆盖式边栏（对齐官方）：261px 抽屉 + 40% 黑色遮罩，主页面不位移；搜索时抽屉铺满视口。 */
 export const MobileSider = () => {
   const open = useMobileSider((state) => state.open)
   const searchOpen = useSessionSearch((state) => state.open)
   const selecting = useSessionSelect((state) => state.selecting)
   const full = open && searchOpen && !selecting
   return (
-    <div className={clsx(styles.drawer, open && styles.drawerOpen, full && styles.drawerSearch)}>
-      <Sider mobile />
-    </div>
+    <>
+      <div
+        className={clsx(styles.scrim, open && styles.scrimOpen)}
+        aria-hidden="true"
+        onClick={closeMobileSider}
+      />
+      <div className={clsx(styles.drawer, open && styles.drawerOpen, full && styles.drawerSearch)}>
+        <Sider mobile />
+      </div>
+    </>
   )
 }

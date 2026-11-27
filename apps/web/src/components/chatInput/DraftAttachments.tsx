@@ -1,10 +1,11 @@
 import clsx from 'clsx'
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { useUploads, type UploadTask } from '../../services/attachments.js'
 import type { DraftAttachment } from '../../services/chat/drafts.js'
 import { IconCloseFill14, IconRefreshOutline16 } from '../base/icons.js'
 import { Tooltip } from '../base/Tooltip.js'
+import { ImageLightbox } from '../common/ImageLightbox.js'
 import { FileCard } from '../files/FileCard.js'
 import styles from './ChatInput.module.css'
 
@@ -48,6 +49,7 @@ const AttachmentItem = ({
   onRemove: () => void
 }) => {
   const t = useTranslate()
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const task = useUploads((state) => state.tasks[item.id] ?? UPLOADING)
   const status = task.status
   const error = task.status === 'error' ? t(task.error.key, task.error.params) : undefined
@@ -58,34 +60,55 @@ const AttachmentItem = ({
   // 「上传失败」只显示重试图标，其余原因写在图片上：可重试时在图标下方，不可重试时贴底
   const showReason = failed && error !== undefined && error !== t('uploadFileStatusFailed')
   return item.previewUrl ? (
-    <div
-      className={clsx(styles.attachment, failed && styles.attachmentFailed)}
-      title={error ?? item.file.name}
-    >
-      <img src={item.previewUrl} alt={item.file.name} />
-      {status === 'uploading' ? <div className={styles.uploading} /> : null}
-      {failed && retry ? (
-        <Tooltip content={retryLabel}>
-          <button type="button" className={styles.failed} aria-label={retryLabel} onClick={retry}>
-            <IconRefreshOutline16 />
-            {showReason ? <span className={styles.failedReason}>{error}</span> : null}
-          </button>
-        </Tooltip>
-      ) : null}
-      {failed && !retry ? (
-        <div className={clsx(styles.failed, styles.failedStatic)} aria-label={error}>
-          {showReason ? <span className={styles.failedReason}>{error}</span> : null}
-        </div>
-      ) : null}
-      <button
-        type="button"
-        className={clsx(styles.remove, failed && !retry && styles.invalidRemove)}
-        aria-label={t('delete')}
-        onClick={onRemove}
+    <>
+      <div
+        className={clsx(styles.attachment, failed && styles.attachmentFailed)}
+        title={error ?? item.file.name}
+        onClick={() => setLightboxOpen(true)}
       >
-        <IconCloseFill14 />
-      </button>
-    </div>
+        <img src={item.previewUrl} alt={item.file.name} />
+        {status === 'uploading' ? <div className={styles.uploading} /> : null}
+        {failed && retry ? (
+          <Tooltip content={retryLabel}>
+            <button
+              type="button"
+              className={styles.failed}
+              aria-label={retryLabel}
+              onClick={(event) => {
+                event.stopPropagation()
+                retry()
+              }}
+            >
+              <IconRefreshOutline16 />
+              {showReason ? <span className={styles.failedReason}>{error}</span> : null}
+            </button>
+          </Tooltip>
+        ) : null}
+        {failed && !retry ? (
+          <div className={clsx(styles.failed, styles.failedStatic)} aria-label={error}>
+            {showReason ? <span className={styles.failedReason}>{error}</span> : null}
+          </div>
+        ) : null}
+        <button
+          type="button"
+          className={clsx(styles.remove, failed && !retry && styles.invalidRemove)}
+          aria-label={t('delete')}
+          onClick={(event) => {
+            event.stopPropagation()
+            onRemove()
+          }}
+        >
+          <IconCloseFill14 />
+        </button>
+      </div>
+      {lightboxOpen ? (
+        <ImageLightbox
+          src={item.previewUrl}
+          alt={item.file.name}
+          onClose={() => setLightboxOpen(false)}
+        />
+      ) : null}
+    </>
   ) : (
     <FileCard
       name={item.file.name}

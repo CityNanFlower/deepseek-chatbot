@@ -486,6 +486,56 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
   }
 }
 
+/**
+ * 合并导入历史：与 replaceHistory 相同的串行/中止/暂存保护，但不清空本地数据。
+ * 已存在的会话 id 跳过，新会话追加到列表；当前会话、草稿与附件保持不变。
+ * 返回新增/跳过数量，供界面提示「已导入 N 个」或「没有新增会话」。
+ */
+export const mergeHistory = async (
+  write: () => Promise<void>
+): Promise<{ imported: number; skipped: number }> => {
+  if (get().importingHistory) {
+    throw new Error('History merge is already in progress')
+  }
+  set({ importingHistory: true })
+  try {
+    for (const controller of Object.values(get().streaming)) {
+      controller.abort()
+    }
+    await Promise.all(deletionTasks)
+    historyEpoch += 1
+    initTask = undefined
+    sessionLoads.clear()
+    await waitForIdle()
+    await db.clearStaging()
+    let result: db.MergeResult
+    try {
+      await write()
+      result = await db.mergeStaging()
+    } catch (error) {
+      await db.clearStaging().catch(db.reportStorageError('clear unfinished history merge'))
+      throw error
+    }
+    const added = result.summaries
+    set((state) => ({
+      ready: true,
+      initError: false,
+      // 新会话按原有排序规则并入，已加载的会话缓存与当前选择保持不动
+      sessions: sortSessions([...state.sessions, ...added]),
+    }))
+    return { imported: result.imported, skipped: result.skipped }
+  } finally {
+    set({ importingHistory: false })
+    retrySaveSessions()
+    const { activeId, ready } = get()
+    if (activeId !== null) {
+      void ensureSessionLoaded(activeId)
+    } else if (!ready) {
+      void initChat()
+    }
+  }
+}
+
 export const newChat = () => {
   if (!get().importingHistory) {
     // 每个新对话从设置的默认模式开始（欢迎页胶囊的临时选择不跨新对话保留）
@@ -871,7 +921,7 @@ export const setSessionMemory = (sessionId: string, memory: string | null) => {
 
 /**
  * 自动整理记忆（个性化开关，默认关）：
- * 仅当上下文管理器开启、历史开始被裁剪或接近压缩阈值时触发；
+ * 仅当上下文与记忆开启、历史开始被裁剪或接近压缩阈值时触发；
  * 回答完成且流已释放后执行，同一会话同时只跑一个，5 分钟冷却、至少间隔 8 轮。
  * 失败静默，不打断对话。
  */
@@ -1307,7 +1357,7 @@ const streamReply = async (
         const system = overrides?.systemSuffix
           ? `${baseSystem}\n\n${overrides.systemSuffix}`
           : baseSystem
-        // 上下文管理器开启时才做预算裁剪；关闭时恢复原始全量历史行为。
+        // 上下文与记忆开启时才做预算裁剪；关闭时恢复原始全量历史行为。
         const context = managerEnabled
           ? planRequestContext(prepared.history, {
               system,

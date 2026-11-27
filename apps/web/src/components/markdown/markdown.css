@@ -16,20 +16,35 @@
 
 .ds-markdown {
   h1 {
-    font: var(--dsw-font-markdown-h1);
+    font-family: var(--dsw-font-family);
+    font-weight: 700;
+    font-size: calc(24px * var(--ds-font-scale, 1));
+    line-height: calc(34px * var(--ds-font-scale, 1));
   }
   h2 {
-    font: var(--dsw-font-markdown-h2);
+    font-family: var(--dsw-font-family);
+    font-weight: 700;
+    font-size: calc(22px * var(--ds-font-scale, 1));
+    line-height: calc(32px * var(--ds-font-scale, 1));
   }
   h3 {
-    font: var(--dsw-font-markdown-h3);
+    font-family: var(--dsw-font-family);
+    font-weight: 700;
+    font-size: calc(20px * var(--ds-font-scale, 1));
+    line-height: calc(30px * var(--ds-font-scale, 1));
   }
   h4 {
-    font: var(--dsw-font-markdown-h4);
+    font-family: var(--dsw-font-family);
+    font-weight: 600;
+    font-size: calc(16px * var(--ds-font-scale, 1));
+    line-height: calc(28px * var(--ds-font-scale, 1));
   }
   h5,
   h6 {
-    font: var(--dsw-font-markdown-base-strong);
+    font-family: var(--dsw-font-family);
+    font-weight: 600;
+    font-size: calc(16px * var(--ds-font-scale, 1));
+    line-height: calc(28px * var(--ds-font-scale, 1));
   }
 }
 .ds-markdown {
@@ -163,7 +178,10 @@
   padding: 10px 16px;
   border-bottom: 1px solid var(--dsw-alias-border-l3);
   border-top: none;
-  font: var(--dsw-font-markdown-table-head);
+  font-family: var(--dsw-font-family);
+  font-weight: 500;
+  font-size: calc(15px * var(--ds-font-scale, 1));
+  line-height: calc(25px * var(--ds-font-scale, 1));
   max-width: 320px;
   max-width: min(30vw, 320px);
   min-width: 100px;
@@ -174,7 +192,10 @@
 .ds-markdown td {
   padding: 10px 16px;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
-  font: var(--dsw-font-markdown-table);
+  font-family: var(--dsw-font-family);
+  font-weight: 400;
+  font-size: calc(15px * var(--ds-font-scale, 1));
+  line-height: calc(25px * var(--ds-font-scale, 1));
   max-width: 320px;
   max-width: min(30vw, 320px);
   min-width: 100px;
@@ -196,9 +217,10 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  font: var(--dsw-font-markdown-code);
   font-family: var(--ds-font-family-code);
+  font-weight: 400;
   font-size: 0.875em !important;
+  line-height: calc(22px * var(--ds-font-scale, 1));
   background-color: var(--dsw-alias-markdown-inline-code);
   border-radius: 6px;
   padding: 0 5px;
@@ -317,7 +339,9 @@
   --dsl-code-block-banner-background-color: var(--dsw-alias-markdown-code-block-banner);
   --dsl-code-block-border-radius: 12px;
   --dsl-code-block-banner-font: var(--dsw-font-xs-13);
-  --dsl-code-block-content-font: var(--dsw-font-markdown-code-block);
+  /* 代码块 13/22：随字号档位缩放（content 使用处已改为显式属性） */
+  --dsl-code-block-content-font-size: calc(13px * var(--ds-font-scale, 1));
+  --dsl-code-block-content-font-line: calc(22px * var(--ds-font-scale, 1));
 
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-markdown-code-block);
@@ -332,13 +356,17 @@
   background: var(--dsl-code-block-banner-background-color);
   display: flex;
   justify-content: space-between;
-  font: var(--dsl-code-block-banner-font);
+  font-family: var(--dsw-font-family);
+  font-size: calc(13px * var(--ds-font-scale, 1));
+  line-height: calc(20px * var(--ds-font-scale, 1));
   border-top-left-radius: var(--dsl-code-block-border-radius);
   border-top-right-radius: var(--dsl-code-block-border-radius);
 }
 
 .md-code-block > pre {
-  font: var(--dsl-code-block-content-font);
+  font-family: var(--ds-font-family-code);
+  font-size: var(--dsl-code-block-content-font-size);
+  line-height: var(--dsl-code-block-content-font-line);
   padding: 16px;
   margin: 0 !important;
   white-space: pre-wrap;

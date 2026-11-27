@@ -12,7 +12,6 @@ import {
   IconGlobeLanguageOutline14,
   IconKeyboardCircleOutline20,
   IconPaperclipOutline16,
-  IconPlusCircleOutline20,
   IconSendOutline16,
   IconStopFill16,
   IconThinkOutline14,
@@ -45,6 +44,7 @@ import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
 import { ACCEPT, useUploads } from '../../services/attachments.js'
 import { AttachPanel } from './AttachPanel.js'
+import { useMobileSider } from '../sider/mobileSiderState.js'
 import { setCaveatHidden } from './caveatState.js'
 import { DraftAttachments } from './DraftAttachments.js'
 import { HoldOverlay } from './HoldOverlay.js'
@@ -161,6 +161,13 @@ const Input = ({
   const textareaWrapperRef = useRef<HTMLDivElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
   const [attachOpen, setAttachOpen] = useState(false)
+  const mobileSiderOpen = useMobileSider((state) => state.open)
+  // 官方口径（用户实机确认）：打开侧边栏时更多面板默认关闭
+  useEffect(() => {
+    if (mobileSiderOpen) {
+      setAttachOpen(false)
+    }
+  }, [mobileSiderOpen])
   const [focused, setFocused] = useState(false)
   /** 移动端「按住说话」条模式：输入框整块换成横条，与工具行之间加分割线 */
   const [holdBar, setHoldBar] = useState(false)
@@ -384,6 +391,7 @@ const Input = ({
   return (
     <>
       <div
+        data-swipe-ignore
         className={clsx(styles.wrapper, sessionId === null ? styles.home : styles.session)}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
@@ -516,13 +524,13 @@ const Input = ({
               <>
                 <button
                   type="button"
-                  className={clsx(styles.circleButton, attachOpen && styles.circleButtonOpen)}
+                  className={clsx(styles.circleButton, attachOpen && styles.circleButtonActive)}
                   aria-label={t('uploadFile')}
                   aria-expanded={attachOpen}
                   disabled={importingHistory || recording}
                   onClick={() => setAttachOpen(!attachOpen)}
                 >
-                  <IconPlusCircleOutline20 />
+                  <IconPaperclipOutline16 />
                 </button>
                 {streaming || voice.status === 'transcribing' ? (
                   submitButton
@@ -595,17 +603,17 @@ const Input = ({
           </div>
         </div>
         {dragging ? <DragMask /> : null}
+        {isMobile ? (
+          <AttachPanel
+            open={attachOpen}
+            sessionId={sessionId}
+            onPick={acceptFiles}
+            onClose={() => setAttachOpen(false)}
+          />
+        ) : null}
       </div>
       {recording && isMobile ? (
         <HoldOverlay armed={holdArmed} getAnalyser={voice.getAnalyser} />
-      ) : null}
-      {isMobile ? (
-        <AttachPanel
-          open={attachOpen}
-          sessionId={sessionId}
-          onPick={acceptFiles}
-          onClose={() => setAttachOpen(false)}
-        />
       ) : null}
     </>
   )

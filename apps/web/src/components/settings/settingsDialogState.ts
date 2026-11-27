@@ -4,7 +4,7 @@ import { useSettings } from '../../services/settings.js'
 /** 设置弹窗的分组（桌面端）：通用设置 / 账号管理 / 数据管理 / 个性预设 / 开发工具 / 关于应用 */
 export type SettingsSection = 'general' | 'account' | 'data' | 'personalize' | 'developer' | 'about'
 
-/** 移动端可直接打开的二级页（目前只有上下文管理器） */
+/** 移动端可直接打开的二级页（目前只有上下文与记忆） */
 export type SettingsMobileSub = 'context' | null
 
 /** 默认选中分组：对齐官方 web 端落在「通用设置」 */
@@ -15,18 +15,26 @@ export const useSettingsDialog = create<{
   open: boolean
   section: SettingsSection
   mobileSub: SettingsMobileSub
+  /** 上下文与记忆是否由会话内状态卡打开（用于预选当前会话；从设置进入时不预选） */
+  contextFromSession: boolean
 }>(() => ({
   open: false,
   section: defaultSettingsSection,
   mobileSub: null,
+  contextFromSession: false,
 }))
 
 export const openSettings = (section: SettingsSection) =>
-  useSettingsDialog.setState({ open: true, section, mobileSub: null })
+  useSettingsDialog.setState({ open: true, section, mobileSub: null, contextFromSession: false })
 
-/** 移动端从上下文状态卡直接进入「上下文管理器」二级页；桌面端落到开发工具分组 */
+/** 移动端从上下文状态卡直接进入「上下文与记忆」二级页；桌面端落到开发工具分组 */
 export const openContextManager = () =>
-  useSettingsDialog.setState({ open: true, section: 'developer', mobileSub: 'context' })
+  useSettingsDialog.setState({
+    open: true,
+    section: 'developer',
+    mobileSub: 'context',
+    contextFromSession: true,
+  })
 
 export const closeSettings = () => useSettingsDialog.setState({ open: false, mobileSub: null })
 

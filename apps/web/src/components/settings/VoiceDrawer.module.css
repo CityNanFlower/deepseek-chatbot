@@ -179,14 +179,14 @@
 
 .confirm {
   width: 100%;
-  min-height: 52px;
+  min-height: 40px;
   margin-top: 24px;
   border: none;
   border-radius: 100px;
   background-color: var(--dsw-alias-button-primary-fill);
   color: var(--dsw-static-neutral-bluish-00);
   font: inherit;
-  font-size: var(--ds-fs-17);
+  font-size: var(--ds-fs-16);
   line-height: 24px;
   font-weight: 500;
   cursor: pointer;

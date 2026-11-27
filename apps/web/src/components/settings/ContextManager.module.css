@@ -32,8 +32,8 @@
 
 .value {
   flex-shrink: 0;
-  font-size: var(--ds-fs-12);
-  line-height: 18px;
+  font-size: var(--ds-fs-14);
+  line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
   text-align: right;
 }
@@ -107,13 +107,20 @@
   color: var(--dsw-alias-label-primary);
 }
 
+@media not all and (min-width: 768px) {
+  .inlineLabel {
+    font-size: var(--ds-fs-16);
+    line-height: 24px;
+  }
+}
+
 .infoNote {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
-  font-size: var(--ds-fs-12);
-  line-height: 18px;
+  font-size: var(--ds-fs-14);
+  line-height: 22px;
 }
 
 .sessionList {
@@ -197,14 +204,14 @@
 }
 
 .meta {
-  font-size: var(--ds-fs-12);
-  line-height: 18px;
+  font-size: var(--ds-fs-14);
+  line-height: 22px;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .advice {
-  font-size: var(--ds-fs-12);
-  line-height: 18px;
+  font-size: var(--ds-fs-14);
+  line-height: 22px;
   color: #b8791a;
 }
 
@@ -288,6 +295,47 @@
     line-height: 24px;
   }
 
+  /* 主字段与其余设置页统一：会话标题/开关行 16；解释性文字更小 */
+  .sessionTitle {
+    font-size: var(--ds-fs-16);
+    line-height: 24px;
+  }
+
+  .segmentName {
+    font-size: var(--ds-fs-14);
+    line-height: 20px;
+  }
+
+  .segmentDesc {
+    font-size: var(--ds-fs-12);
+    line-height: 18px;
+  }
+
+  .sessionMeta {
+    font-size: var(--ds-fs-12);
+    line-height: 18px;
+  }
+
+  /* 说明文字与设置页组标签同字号 */
+  .meta {
+    font-size: var(--ds-fs-13);
+    line-height: 20px;
+  }
+
+  /* 按会话查看：组标签字号、黑色 */
+  .listTitle {
+    font-size: var(--ds-fs-13);
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--dsw-alias-label-primary);
+  }
+
+  /* 会话 chip 与设置行同高（40px）且更窄 */
+  .sessionRow {
+    min-height: 40px;
+    padding: 6px 0;
+  }
+
   .memory {
     max-height: 160px;
   }
@@ -301,4 +349,37 @@
   .advice {
     color: #e0a33e;
   }
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  margin-bottom: 12px;
+}
+
+.tab {
+  flex: 1;
+  height: 34px;
+  border: none;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tabOn {
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.header .value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

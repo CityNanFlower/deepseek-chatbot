@@ -13,11 +13,12 @@
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
   outline: none;
 
-  &:active:not(:disabled) {
-    background-color: var(--dsw-alias-interactive-bg-hover);
-  }
-
+  /* 触摸设备不显示按压灰底（对齐官方 App 图标按钮） */
   @media (hover: hover) {
+    &:active:not(:disabled) {
+      background-color: var(--dsw-alias-interactive-bg-hover);
+    }
+
     &:hover:not(:disabled) {
       background-color: var(--dsw-alias-interactive-bg-hover);
     }

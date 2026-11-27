@@ -16,6 +16,11 @@
     color: var(--dsw-alias-brand-primary-invert);
   }
 
+  /* 选中标题为蓝色，比黑字视觉上细；微加字重对齐观感 */
+  &.active .title {
+    font-weight: 500;
+  }
+
   @media (hover: hover) {
     &:not(.active):hover {
       background-color: var(--dsw-specific-sidebar-nav-item-hover);
@@ -97,8 +102,10 @@
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 
-  &:hover {
-    color: var(--dsw-alias-label-primary);
+  @media (hover: hover) {
+    &:hover {
+      color: var(--dsw-alias-label-primary);
+    }
   }
 
   svg {
@@ -129,8 +136,10 @@
   text-align: left;
   cursor: pointer;
 
-  &:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--dsw-alias-interactive-bg-hover);
+    }
   }
 }
 
@@ -159,7 +168,7 @@
 
 @media not all and (min-width: 768px) {
   /* 官方 demo 移动端无会话条目覆盖（同桌面 40px/14px/12px 圆角）；
-     仅字号走档位变量（标准 0.9 档 → 13.5px，比 demo 再小一档） */
+     仅字号走档位变量（标准 0.9 档 → 13.5px，比 demo 再小一档）；App 对齐后统一按 demo 调整 */
   .item {
     height: 40px;
     padding: 9px 6px 9px 10px;
