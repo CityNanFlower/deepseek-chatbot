@@ -44,6 +44,10 @@ data class LocalSession(
     val genreId: String? = null,
     val temperature: Double? = null,
     val memory: String? = null,
+    /** 最近一次整理记忆的时间（仅本机，用于冷却展示；不进归档） */
+    val memoryUpdatedAt: Long? = null,
+    /** 最近一次整理时的对话轮数（配合 8 轮间隔） */
+    val memoryUpdatedRounds: Int = 0,
 )
 
 @Serializable
@@ -78,6 +82,10 @@ data class LocalMessage(
     val stopReason: String? = null,
     val usage: LocalUsage? = null,
     val error: LocalError? = null,
+    /** 本轮流式请求开始时间（毫秒）；用于会话平均 tok/s，不进入导出。 */
+    val startedAt: Long? = null,
+    /** 本轮结束时间（毫秒）；生成中为 null，结束后写入。 */
+    val finishedAt: Long? = null,
 )
 
 @Serializable
@@ -99,6 +107,8 @@ data class LocalUsage(
     val cacheCreationInputTokens: Int = 0,
     val cacheReadInputTokens: Int = 0,
     val outputTokens: Int = 0,
+    /** 服务端搜索工具用量（usage.server_tool_use.web_search_requests），仅 pro 标准搜索有值。 */
+    val webSearchRequests: Int = 0,
 ) {
     val inputTotal: Int get() = inputTokens + cacheCreationInputTokens + cacheReadInputTokens
     val total: Int get() = inputTotal + outputTokens
@@ -183,7 +193,10 @@ fun LocalSession.withCurrent(messageId: String?): LocalSession {
 // Local -> Portable v3
 // ---------------------------------------------------------------------------
 
-fun LocalSession.toPortable(): PortableSession {
+fun LocalSession.toPortable(
+    /** 导出时重写图片 export_path（返回 null 表示该文件没有本地原件，不写路径）。 */
+    imageExportPath: ((LocalFile) -> String?)? = null,
+): PortableSession {
     val (ordered, ids) = numberMessages(messages)
     val firstReply = HashMap<String, LocalMessage>()
     for (message in ordered) {
@@ -202,7 +215,7 @@ fun LocalSession.toPortable(): PortableSession {
             search_enabled = reply?.search ?: false,
             accumulated_token_usage = if (message.role == "user") 0 else (message.usage?.total ?: 0),
             inserted_at = isoFromMillis(message.createdAt),
-            fragments = if (message.role == "user") userFragments(message) else assistantFragments(message),
+            fragments = if (message.role == "user") userFragments(message, imageExportPath) else assistantFragments(message),
         )
     }
     val current = visibleMessages().lastOrNull()
@@ -256,7 +269,10 @@ private fun portableStatus(message: LocalMessage): String = when {
     else -> "WIP"
 }
 
-private fun userFragments(message: LocalMessage): List<JsonObject> = buildList {
+private fun userFragments(
+    message: LocalMessage,
+    imageExportPath: ((LocalFile) -> String?)? = null,
+): List<JsonObject> = buildList {
     if (message.files.isNotEmpty()) {
         add(
             buildJsonObject {
@@ -272,7 +288,7 @@ private fun userFragments(message: LocalMessage): List<JsonObject> = buildList {
                                     put("file_size", file.size)
                                     put("token_usage", JsonNull)
                                     put("inserted_at", isoFromMillis(message.createdAt))
-                                    put("export_path", file.localPath?.let(::JsonPrimitive) ?: JsonNull)
+                                    put("export_path", (imageExportPath?.invoke(file) ?: file.localPath)?.let(::JsonPrimitive) ?: JsonNull)
                                     put("is_image", file.isImage)
                                     put("width", JsonNull)
                                     put("height", JsonNull)

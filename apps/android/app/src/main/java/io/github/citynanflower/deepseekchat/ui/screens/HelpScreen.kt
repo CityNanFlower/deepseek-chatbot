@@ -1,4 +1,4 @@
-package io.github.citynanflower.deepseekchat.ui.screens
+﻿package io.github.citynanflower.deepseekchat.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,18 +11,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import io.github.citynanflower.deepseekchat.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.components.DSIconButton
 import io.github.citynanflower.deepseekchat.ui.components.MarkdownText
@@ -69,14 +72,14 @@ private val HELP_CATEGORIES = listOf(
 private val HELP_ARTICLES = listOf(
     HelpArticle(
         "start-1", "开始使用", "如何开始使用？",
-        "1. 打开 https://platform.deepseek.com/api_keys 创建 API Key。\n" +
-            "2. 回到本应用，在「账号管理」或首次启动的提示中填入 Key。\n" +
+        "1. 在 DeepSeek 开放平台创建 API Key。\n" +
+            "2. 回到本应用，在「账号管理」或首次启动页填入 Key。\n" +
             "3. 在欢迎页选择模式，输入问题即可。\n\n" +
-            "本应用不代注册、不代登录、不自动创建 Key；所有请求由你的 Key 直连官方接口。",
+            "本应用不代注册、不代登录、不自动创建 Key；请求由你的 Key 直连官方接口。",
     ),
     HelpArticle(
         "start-2", "开始使用", "API Key 保存在哪里？会同步吗？",
-        "不会同步。Web 端保存在浏览器 localStorage；Android 端使用系统 Keystore AES-GCM 加密后保存在应用私有目录。Key 不会进入日志、埋点、归档、分享或崩溃上报。",
+        "不会同步。Key 仅加密保存在本机，不进日志、归档、分享或崩溃上报。",
     ),
     HelpArticle(
         "start-3", "开始使用", "为什么需要自己填写 API Key（BYOK）？",
@@ -93,7 +96,7 @@ private val HELP_ARTICLES = listOf(
     ),
     HelpArticle(
         "start-5", "开始使用", "如何查看余额？",
-        "进入「账号管理 → 余额 → 查询余额」。查询使用 GET /user/balance，不产生模型费用。余额与充值以官方平台为准。",
+        "进入「账号管理 → 余额」查询。余额与充值以官方平台为准。",
     ),
     HelpArticle(
         "dialog-1", "对话与模式", "极速、专家、创作三种模式有什么区别？",
@@ -107,11 +110,11 @@ private val HELP_ARTICLES = listOf(
     ),
     HelpArticle(
         "dialog-3", "对话与模式", "深度思考开关有什么作用？",
-        "开启后模型先输出思考过程再回答，适合数学、代码、逻辑推理。专家模式也可手动开关；创作模式固定关闭。思考过程会折叠显示，不进入后续上下文。",
+        "开启后模型先输出思考过程再回答，适合数学、代码、逻辑推理。专家模式也可手动开关；创作模式固定关闭。思考过程不进入后续上下文。",
     ),
     HelpArticle(
         "dialog-4", "对话与模式", "智能搜索怎么用？",
-        "极速模式下打开「智能搜索」，模型会按需调用联网搜索与网页阅读工具，并在回答中给出引用角标与来源列表。专家/创作模式不声明服务端搜索工具。",
+        "极速/专家模式都可以打开「智能搜索」。极速调用 DeepSeek 的搜索与网页阅读工具，回答里带引用角标与来源列表；专家调用标准服务端搜索工具，返回来源列表（通常不带文中角标）。创作模式不声明搜索工具。",
     ),
     HelpArticle(
         "dialog-5", "对话与模式", "预设、体裁、温度是什么？",
@@ -123,8 +126,21 @@ private val HELP_ARTICLES = listOf(
     HelpArticle(
         "dialog-6", "对话与模式", "如何重新生成或继续生成？",
         "回答下方图标行：\n" +
-            "- 「重新生成」会为同一个问题创建新的回答分支，可用左右箭头切换版本；\n" +
+            "- 「重新生成」会为同一个问题创建新的回答分支，可用左右箭头切换版本；每次调用都会计费；\n" +
             "- 被停止或达到输出上限的回答可「继续生成」，复用已有正文作为前缀。",
+    ),
+    HelpArticle(
+        "dialog-7", "对话与模式", "联网搜索会计费吗？",
+        "不会单独计费。搜索与网页抓取的工具调用本身免费，结果会拼入上下文，按模型 Token 用量计费。",
+    ),
+    HelpArticle(
+        "dialog-9", "对话与模式", "为什么首轮输入 token 偏高？",
+        "极速模式声明联网工具时，服务端会注入完整的工具定义，首轮输入会偏高；后续轮次复用缓存前缀。" +
+            "上下文占用卡里的「工具定义」一栏就是这部分估算（约 1K tokens）。",
+    ),
+    HelpArticle(
+        "dialog-8", "对话与模式", "输入框下方的统计卡怎么看？",
+        "开启上下文与记忆后显示：会话统计（总轮数与平均输出速度）、Token 用量（当前分支累计与缓存命中率）、上下文（当前窗口占用）、费用（累计估算）。回答操作行的用量按钮和长按「本轮用量」不受开关影响。",
     ),
     HelpArticle(
         "file-1", "附件与文件", "支持哪些附件？",
@@ -143,14 +159,29 @@ private val HELP_ARTICLES = listOf(
         "常见原因：单个文件过大、格式不支持、网络中断、官方接口繁忙。移除后重试；仍失败可换较小文件或稍后再试。",
     ),
     HelpArticle(
-        "ctx-1", "上下文与记忆", "上下文管理器是什么？",
-        "默认关闭。开启后：按预算档位裁剪最旧对话轮次、注入长期记忆摘要、显示每条回答的 token 与输入框上方的占用卡片、支持手动「整理上下文」。",
+        "ctx-1", "上下文与记忆", "「上下文与记忆」是什么？",
+        "默认关闭。开启后：按 token 预算裁剪最旧对话、注入长期记忆摘要、显示输入框下方统计卡与消息 token 行，并支持手动「整理上下文」。",
     ),
     HelpArticle(
         "ctx-2", "上下文与记忆", "预算档位如何选择？",
-        "- **保守**：32K / 10 轮，适合成本敏感；\n" +
-            "- **日常**：64K / 20 轮，默认；\n" +
-            "- **大窗口**：128K / 30 轮，适合长文档/长会话，但输入 token 费用更高。",
+        "默认「跟随模式」：极速 128K，专家与创作 256K（长篇需要连续长窗，缓存命中价低）。\n" +
+            "也可改成固定档：\n" +
+            "- **保守**：32K，适合成本敏感；\n" +
+            "- **日常**：64K；\n" +
+            "- **大窗口**：128K，适合长文档/长会话，但输入 Token 费用更高。\n\n" +
+            "只按 Token 预算裁剪，不再限制轮数；始终保留最新一轮。管理器关闭时整块设置不生效。",
+    ),
+    HelpArticle(
+        "ctx-5", "上下文与记忆", "占用数字是怎么算的？",
+        "有服务端用量时优先用实测：上一轮实际总输入（未命中 + 缓存写入 + 缓存命中）+ 本轮新增消息的估算；" +
+            "首次对话、导入会话或关闭管理器时退回本地估算（界面加「≈」区分）。\n\n" +
+            "估算口径：输出预留按模式（极速/专家 8K，创作 64K），工具定义按约 1K tokens 计入（服务端会注入完整定义）；" +
+            "上限是本地软预算（32/64/128K），不是服务端硬窗口（1M）。",
+    ),
+    HelpArticle(
+        "ctx-6", "上下文与记忆", "整理记忆有冷却吗？",
+        "有。同一会话整理后 5 分钟内、或不足 8 轮，再次整理会被置灰，按钮下方显示剩余时间与剩余轮数；" +
+            "自动整理与手动整理共用这套冷却。整理会产生一次摘要请求并计入消耗。",
     ),
     HelpArticle(
         "ctx-3", "上下文与记忆", "整理上下文会删除历史吗？",
@@ -158,23 +189,23 @@ private val HELP_ARTICLES = listOf(
     ),
     HelpArticle(
         "ctx-4", "上下文与记忆", "自动整理记忆会产生费用吗？",
-        "会。它会在回答完成且上下文被裁剪/接近阈值时额外发一次摘要请求。可在「个性化」或「上下文管理器」里关闭。",
+        "会。回答完成且上下文需要整理时，会额外发一次摘要请求。入口在「上下文与记忆」。",
     ),
     HelpArticle(
         "archive-1", "历史与归档", "导入导出是什么格式？",
-        "Portable v3 ZIP（manifest export_format_version = 3），与官方 chat-demo 兼容；我们的模式/预设/记忆/置顶放在 x_deepseek_chatbot 扩展里，官方导入器会忽略。",
+        "Portable v3 ZIP，与官方 chat-demo 兼容；本应用的模式、预设与记忆放在扩展字段里，官方导入器会忽略。",
     ),
     HelpArticle(
         "archive-2", "历史与归档", "能把归档导入官方 App 或网页吗？",
-        "不能。官方消费端目前只有导出、没有导入入口。官方侧可导入的目标是官方 chat-demo / DSH；本应用 Web 与 Android 之间可双向无损导入。",
+        "不能。官方消费端没有导入入口；官方侧可导入的目标是官方 chat-demo / DSH。本应用 Web 与 Android 之间可双向导入。",
     ),
     HelpArticle(
         "archive-3", "历史与归档", "导入会覆盖现有对话吗？",
-        "会。导入是「整体替换」：先校验 ZIP，再替换本地会话目录；失败会保留原数据。导入前建议先导出备份。",
+        "不会。导入会与本地对话合并；失败会保留原数据。导入前建议先导出备份。",
     ),
     HelpArticle(
         "archive-4", "历史与归档", "会话数据存在哪里？",
-        "Web 存在 IndexedDB；Android 每个会话一个本地 JSON 文件，写入采用临时文件 + rename，避免中途被杀导致截断。",
+        "Web 存在浏览器 IndexedDB；Android 每个会话一个本地 JSON 文件，采用原子写入，避免中途中断导致截断。",
     ),
     HelpArticle(
         "voice-1", "语音", "语音输入和实时通话有什么区别？",
@@ -222,8 +253,12 @@ private val HELP_ARTICLES = listOf(
         "会删除本地会话、附件、设置与加密 Key（Android 还会使 Keystore 密钥失效）。操作前请先导出备份。",
     ),
     HelpArticle(
+        "privacy-4", "隐私与安全", "未成年人模式会限制什么？",
+        "本地模式，按出生年月判定：未满 18 周岁自动开启。开启后：每日 20:00–6:00 暂停使用；智能搜索不可用；隐藏实时语音通话入口；关闭自动朗读（手动朗读仍可用）。它不做内容过滤，内容安全仍由服务端审核负责。",
+    ),
+    HelpArticle(
         "limit-1", "已知限制", "为什么有些公式/图表显示为代码？",
-        "App 端 Markdown 使用原生渲染，复杂 LaTeX 与 Mermaid 目前以代码块展示；Web 端支持 KaTeX 与 Mermaid。后续会补齐原生渲染。",
+        "App 端已支持常用 LaTeX 公式；复杂公式或 Mermaid 图表可能仍以代码块显示。Web 端支持 KaTeX 与 Mermaid。",
     ),
     HelpArticle(
         "limit-2", "已知限制", "这是官方应用吗？",
@@ -244,58 +279,96 @@ fun HelpScreen(onClose: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
 
+    val isDark = io.github.citynanflower.deepseekchat.ui.LocalIsDark.current
+    val hscale = io.github.citynanflower.deepseekchat.ui.LocalFontScale.current
+    // 二级说明页：系统返回键先回帮助列表，不直接退出帮助中心
+    androidx.activity.compose.BackHandler(enabled = openArticle != null) { openArticle = null }
+    val listScroll = rememberScrollState()
+    val articleScroll = rememberScrollState()
+    val scrolled = if (openArticle != null) articleScroll.value > 2 else listScroll.value > 2
+    val dividerAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (scrolled) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(160),
+        label = "help-divider",
+    )
     Column(
         Modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(if (isDark) androidx.compose.ui.graphics.Color(0xFF151517) else androidx.compose.ui.graphics.Color(0xFFF8F8F8))
     ) {
-        Row(
+        // 与设置页完全同构顶栏：44dp、32dp 圆返回（灰底）、居中标题 16sp W500、下拉浅灰细线
+        Column(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(60.dp)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .background(if (isDark) androidx.compose.ui.graphics.Color(0xFF151517) else androidx.compose.ui.graphics.Color(0xFFF8F8F8))
         ) {
-            DSIconButton(
-                icon = DsIcons.back,
-                contentDescription = "返回",
-                onClick = {
-                    if (openArticle != null) openArticle = null else onClose()
-                },
-                size = 40.dp,
-                iconSize = 20.dp,
-            )
-            Text(
-                "帮助与反馈",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).padding(start = 6.dp),
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.hover)
+                        .clickable { if (openArticle != null) openArticle = null else onClose() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(DsIcons.chevronLeft, contentDescription = "返回", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    if (openArticle != null) openArticle!!.category else "帮助与反馈",
+                    fontSize = (16 * hscale).sp,
+                    lineHeight = (24 * hscale).sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp,
+                    color = colors.textPrimary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 24.dp),
+                )
+                Spacer(Modifier.width(42.dp))
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(
+                        (if (isDark) androidx.compose.ui.graphics.Color(0xFF353638) else androidx.compose.ui.graphics.Color(0xFFF0F0F0))
+                            .copy(alpha = dividerAlpha)
+                    )
             )
         }
         if (openArticle != null) {
-            ArticleDetail(openArticle!!, Modifier.weight(1f))
+            ArticleDetail(openArticle!!, Modifier.weight(1f), articleScroll)
         } else {
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(listScroll)
                     .padding(horizontal = 16.dp)
             ) {
+                Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         painter = painterResource(io.github.citynanflower.deepseekchat.R.drawable.ic_whale),
                         contentDescription = null,
                         tint = colors.brand,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(32.dp),
                     )
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("DeepSeek ChatBot 帮助中心", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Text("DeepSeek ChatBot 帮助中心", fontSize = (16 * hscale).sp, lineHeight = (24 * hscale).sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
                         Text(
                             "按产品特性整理；找不到答案可提交反馈",
-                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = (13 * hscale).sp,
                             color = colors.textTertiary,
                         )
                     }
@@ -341,9 +414,13 @@ fun HelpScreen(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
                 val filtered = HELP_ARTICLES.filter { article ->
+                    val localizedQuestion = io.github.citynanflower.deepseekchat.ui.i18n.tr(article.question)
+                    val localizedAnswer = io.github.citynanflower.deepseekchat.ui.i18n.trBlock(article.answer)
                     (category == null || article.category == category) &&
                         (query.isBlank() || article.question.contains(query, ignoreCase = true) ||
-                            article.answer.contains(query, ignoreCase = true))
+                            article.answer.contains(query, ignoreCase = true) ||
+                            localizedQuestion.contains(query, ignoreCase = true) ||
+                            localizedAnswer.contains(query, ignoreCase = true))
                 }
                 if (filtered.isEmpty()) {
                     Text(
@@ -353,34 +430,46 @@ fun HelpScreen(onClose: () -> Unit) {
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
                 } else {
-                    filtered.forEach { article ->
-                        Row(
+                    filtered.groupBy { it.category }.forEach { (cat, items) ->
+                        Text(
+                            cat,
+                            fontSize = (13 * hscale).sp,
+                            lineHeight = (18 * hscale).sp,
+                            color = colors.textTertiary,
+                            modifier = Modifier.padding(start = 16.dp, top = 28.2.dp, bottom = 8.dp),
+                        )
+                        Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { openArticle = article }
-                                .padding(horizontal = 4.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (isDark) androidx.compose.ui.graphics.Color(0xFF212123) else androidx.compose.ui.graphics.Color.White),
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    article.question,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textPrimary,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    article.category,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textTertiary,
-                                )
+                            items.forEachIndexed { idx, article ->
+                                if (idx > 0) {
+                                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(if (isDark) androidx.compose.ui.graphics.Color(0xFF353638) else androidx.compose.ui.graphics.Color(0xFFF0F0F0)))
+                                }
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { openArticle = article }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        article.question,
+                                        fontSize = (16 * hscale).sp,
+                                        lineHeight = (24 * hscale).sp,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        DsIcons.chevronRight,
+                                        contentDescription = null,
+                                        tint = colors.textTertiary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
-                            Icon(
-                                DsIcons.chevronRight,
-                                contentDescription = null,
-                                tint = colors.textTertiary,
-                                modifier = Modifier.size(18.dp),
-                            )
                         }
                     }
                 }
@@ -389,35 +478,45 @@ fun HelpScreen(onClose: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+                        .background(if (isDark) androidx.compose.ui.graphics.Color(0xFF212123) else androidx.compose.ui.graphics.Color.White)
                         .padding(16.dp)
                 ) {
-                    Text("仍未解决？", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                    Text("仍未解决？", fontSize = (16 * hscale).sp, lineHeight = (24 * hscale).sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         "提交到 GitHub Issues；请附复现步骤与系统版本，不要粘贴 API Key 或完整对话。",
-                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = (13 * hscale).sp,
+                        lineHeight = (20 * hscale).sp,
                         color = colors.textTertiary,
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = {
-                            runCatching {
-                                uriHandler.openUri("https://github.com/citynanflower/deepseek-chatbot/issues/new/choose")
-                            }
-                        }) {
-                            Icon(DsIcons.link, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("提交反馈")
-                        }
-                        TextButton(onClick = {
-                            clipboard.setText(
-                                AnnotatedString(
-                                    "App: DeepSeek ChatBot Android 0.1.0\n" +
-                                        "System: Android ${android.os.Build.VERSION.RELEASE}\n" +
-                                        "Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+                        Text(
+                            "提交反馈",
+                            fontSize = (14 * hscale).sp,
+                            color = colors.brand,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                            modifier = Modifier.clickable {
+                                runCatching {
+                                    uriHandler.openUri("https://github.com/citynanflower/deepseek-chatbot/issues/new/choose")
+                                }
+                            },
+                        )
+                        Text(
+                            "复制设备信息",
+                            fontSize = (14 * hscale).sp,
+                            color = colors.brand,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                            modifier = Modifier.clickable {
+                                clipboard.setText(
+                                    AnnotatedString(
+                                        "App: DeepSeek ChatBot Android 0.1.1\n" +
+                                            "System: Android ${android.os.Build.VERSION.RELEASE}\n" +
+                                            "Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+                                    )
                                 )
-                            )
-                        }) { Text("复制设备信息") }
+                            },
+                        )
                     }
                 }
                 Spacer(Modifier.height(28.dp))
@@ -427,12 +526,12 @@ fun HelpScreen(onClose: () -> Unit) {
 }
 
 @Composable
-private fun ArticleDetail(article: HelpArticle, modifier: Modifier) {
+private fun ArticleDetail(article: HelpArticle, modifier: Modifier, scroll: androidx.compose.foundation.ScrollState = rememberScrollState()) {
     val colors = LocalDeepSeekColors.current
     Column(
         modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = 18.dp)
     ) {
         Spacer(Modifier.height(8.dp))
@@ -444,7 +543,7 @@ private fun ArticleDetail(article: HelpArticle, modifier: Modifier) {
             color = colors.textPrimary,
         )
         Spacer(Modifier.height(12.dp))
-        MarkdownText(article.answer)
+        MarkdownText(io.github.citynanflower.deepseekchat.ui.i18n.trBlock(article.answer))
         Spacer(Modifier.height(28.dp))
     }
 }

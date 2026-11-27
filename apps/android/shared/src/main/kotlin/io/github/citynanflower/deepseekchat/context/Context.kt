@@ -5,11 +5,14 @@ import io.github.citynanflower.deepseekchat.chat.buildSystemPrompt
 import io.github.citynanflower.deepseekchat.chat.getContextRounds
 import io.github.citynanflower.deepseekchat.chat.getReplyText
 import io.github.citynanflower.deepseekchat.chat.modelSupportsVision
+import io.github.citynanflower.deepseekchat.chat.ModeId
 import io.github.citynanflower.deepseekchat.chat.resolveSessionProfile
+import io.github.citynanflower.deepseekchat.chat.ToolMode
 import io.github.citynanflower.deepseekchat.local.LocalMessage
 import io.github.citynanflower.deepseekchat.local.LocalSession
 import io.github.citynanflower.deepseekchat.local.LocalUsage
 import io.github.citynanflower.deepseekchat.local.bool
+import kotlin.math.roundToInt
 import io.github.citynanflower.deepseekchat.local.str
 import io.github.citynanflower.deepseekchat.local.visibleMessages
 import kotlinx.serialization.json.JsonArray
@@ -19,31 +22,65 @@ import kotlinx.serialization.json.JsonObject
  * 上下文预算（对齐 Web 的 context 模块）：默认日常档，只裁掉最旧的整轮。
  */
 enum class ContextBudgetId(val wire: String, val label: String, val desc: String) {
-    Conservative("conservative", "保守", "32K / 10 轮"),
-    Daily("daily", "日常", "64K / 20 轮"),
-    Large("large", "大窗口", "128K / 30 轮");
+    Conservative("conservative", "保守", "32K tokens"),
+    Daily("daily", "日常", "64K tokens"),
+    Large("large", "大窗口", "128K tokens"),
+    ExtraLarge("xlarge", "超大窗口", "256K tokens");
 
     companion object {
         fun from(value: String?): ContextBudgetId = entries.firstOrNull { it.wire == value } ?: Daily
     }
 }
 
+/** 预算「跟随模式」：极速 128K，专家/创作 256K（2026-11-28 整体上调一档）。 */
+const val BUDGET_FOLLOW = "follow"
+/** 自定义档：数值存 settings.contextBudgetCustomK（K tokens）。 */
+const val BUDGET_CUSTOM = "custom"
+
+fun budgetLimitsOverride(value: String?, kTokens: Int): ContextLimits? =
+    if (value == BUDGET_CUSTOM) customLimits(kTokens) else null
+
+fun customLimits(kTokens: Int): ContextLimits {
+    val soft = (kTokens.coerceIn(16, 512)) * 1000
+    return ContextLimits(
+        softLimit = soft,
+        compressHint = (soft * 3) / 4,
+        dialogueBudget = soft / 2,
+        outputReserve = 8_000,
+        hardLimit = 1_048_576,
+    )
+}
+
+fun budgetFollowsMode(value: String?): Boolean = value.isNullOrBlank() || value == BUDGET_FOLLOW
+
+/** 把设置里的预算值解析成真正生效的档位；follow/空值按会话模式决定。 */
+fun resolveContextBudget(value: String?, modeId: String?): ContextBudgetId = when {
+    value == BUDGET_CUSTOM -> ContextBudgetId.Daily   // 仅用于文案/标签，真正限制走 customLimits
+    budgetFollowsMode(value) -> when (ModeId.from(modeId)) {
+        ModeId.Chat -> ContextBudgetId.Large          // 极速 128K
+        ModeId.Expert, ModeId.Create -> ContextBudgetId.ExtraLarge // 专家/创作 256K
+    }
+    else -> ContextBudgetId.from(value)
+}
+
 data class ContextLimits(
     val softLimit: Int,
     val compressHint: Int,
-    val recentRounds: Int,
     val dialogueBudget: Int,
     val outputReserve: Int,
     val hardLimit: Int,
 )
 
 fun limitsFor(id: ContextBudgetId): ContextLimits = when (id) {
-    ContextBudgetId.Conservative -> ContextLimits(32_000, 24_000, 10, 12_000, 8_000, 1_048_576)
-    ContextBudgetId.Daily -> ContextLimits(64_000, 48_000, 20, 24_000, 8_000, 1_048_576)
-    ContextBudgetId.Large -> ContextLimits(128_000, 96_000, 30, 64_000, 8_000, 1_048_576)
+    ContextBudgetId.Conservative -> ContextLimits(32_000, 24_000, 12_000, 8_000, 1_048_576)
+    ContextBudgetId.Daily -> ContextLimits(64_000, 48_000, 24_000, 8_000, 1_048_576)
+    ContextBudgetId.Large -> ContextLimits(128_000, 96_000, 64_000, 8_000, 1_048_576)
+    ContextBudgetId.ExtraLarge -> ContextLimits(256_000, 192_000, 128_000, 8_000, 1_048_576)
 }
 
 const val IMAGE_TOKEN_ESTIMATE = 1024
+/** 服务端硬窗口（flash / pro 均 1M）；超窗是 400，必须发送前本地预检。 */
+const val HARD_CONTEXT_WINDOW = 1_048_576
 private const val MESSAGE_OVERHEAD = 4
 private const val READ_LINK_TOKEN_ESTIMATE = 1200
 private const val REMINDER_OVERHEAD = 24
@@ -104,7 +141,6 @@ data class ContextPlan(
     val droppedRounds: Int,
     val includedTokens: Int,
     val totalTokens: Int,
-    val atRoundLimit: Boolean,
     val atTokenLimit: Boolean,
 )
 
@@ -113,7 +149,6 @@ fun estimateRoundTokens(round: ContextRound, includeImages: Boolean): Int =
 
 fun selectContextRounds(
     rounds: List<ContextRound>,
-    maxRounds: Int,
     dialogueBudget: Int,
     includeImages: Boolean,
 ): ContextPlan {
@@ -121,7 +156,6 @@ fun selectContextRounds(
     var included = 0
     var atTokenLimit = false
     for (index in rounds.indices.reversed()) {
-        if (selected.size >= maxRounds) break
         val round = rounds[index]
         val cost = estimateRoundTokens(round, includeImages)
         if (selected.isNotEmpty() && included + cost > dialogueBudget) {
@@ -139,7 +173,6 @@ fun selectContextRounds(
         droppedRounds = rounds.size - selected.size,
         includedTokens = included,
         totalTokens = rounds.sumOf { estimateRoundTokens(it, includeImages) },
-        atRoundLimit = rounds.size > maxRounds,
         atTokenLimit = atTokenLimit,
     )
 }
@@ -147,11 +180,20 @@ fun selectContextRounds(
 fun dialogueBudgetFor(systemTokens: Int, limits: ContextLimits): Int =
     minOf(limits.dialogueBudget, maxOf(8_000, limits.softLimit - limits.outputReserve - systemTokens))
 
+/**
+ * 发送前预检：管理器关闭时按「system + 全量历史 + 本条新消息」估算输入 tokens。
+ * 超过服务端硬窗口就直接提示用户，不静默截断、也不等服务端 400（§B6）。
+ */
+fun estimateRequestTokens(systemPrompt: String, messages: List<LocalMessage>): Int =
+    estimateTextTokens(systemPrompt) + messages.sumOf { estimateMessageTokens(it) }
+
 data class ContextUsage(
     val budgetId: ContextBudgetId,
     val limits: ContextLimits,
     val plan: ContextPlan,
     val systemTokens: Int,
+    /** 服务端注入的工具定义估算（flash 的 read_url/web_search），用于解释首轮 input 偏高 */
+    val toolTokens: Int,
     val memoryTokens: Int,
     val outputReserve: Int,
     val contentTokens: Int,
@@ -160,14 +202,28 @@ data class ContextUsage(
     val shouldCompact: Boolean,
     val overSoftLimit: Boolean,
     val lastUsage: LocalUsage?,
+    /** 占用数字是否来自服务端实测（上一轮 usage）；false 时是纯估算，UI 加 ≈ */
+    val measured: Boolean,
+    /** 当前分支所有回答的累计 token（不含预估，只统计服务端返回的 usage） */
+    val cumulativeUsage: LocalUsage,
+    /** 当前分支已完成回答的平均输出速度（含首字等待/思考/工具调用），未完成的不计 */
+    val averageTokensPerSecond: Int?,
 )
 
 fun analyzeSessionContext(
     session: LocalSession,
     budgetId: ContextBudgetId,
     contextManagerEnabled: Boolean,
+    /** 自定义档时传入真实 limits（其余档位传 null） */
+    limitsOverride: ContextLimits? = null,
 ): ContextUsage {
-    val limits = limitsFor(budgetId)
+    val baseLimits = limitsOverride ?: limitsFor(budgetId)
+    // E1：输出预留跟随模式的 max_tokens（创作 64K）；小预算档按一半软上限封顶，避免挤掉对话预算
+    val limits = if (ModeId.from(session.modeId) == ModeId.Create) {
+        baseLimits.copy(outputReserve = minOf(65_536, baseLimits.softLimit / 2))
+    } else {
+        baseLimits
+    }
     val visible = session.visibleMessages()
     val profile = resolveSessionProfile(session.modeId, session.createModel)
     val includeImages = modelSupportsVision(profile.model)
@@ -177,7 +233,6 @@ fun analyzeSessionContext(
     val plan = if (contextManagerEnabled) {
         selectContextRounds(
             rounds = rounds,
-            maxRounds = limits.recentRounds,
             dialogueBudget = dialogueBudgetFor(systemTokens, limits),
             includeImages = includeImages,
         )
@@ -189,20 +244,65 @@ fun analyzeSessionContext(
             droppedRounds = 0,
             includedTokens = rounds.sumOf { estimateRoundTokens(it, includeImages) },
             totalTokens = rounds.sumOf { estimateRoundTokens(it, includeImages) },
-            atRoundLimit = false,
             atTokenLimit = false,
         )
     }
     val memoryTokens = if (contextManagerEnabled) estimateTextTokens(session.memory.orEmpty()) else 0
+    // 服务端会根据 tools 名称注入完整定义（约 1K tokens），本地估算单独归类，避免被当成「对话」膨胀
+    val toolTokens = if (contextManagerEnabled && profile.tools != ToolMode.None) 1_000 else 0
     val outputReserve = limits.outputReserve
-    val contentTokens = systemTokens + plan.includedTokens
+    // usage 优先（§24.9）：上一轮服务端实测总输入 + 其后新增消息的估算（未发送部分）。
+    // 首条消息 / 导入会话 / 管理器关闭时才退回全量估算。
+    val lastUsageIndex = visible.indexOfLast { it.role == "assistant" && it.usage != null }
+    val lastUsage = visible.getOrNull(lastUsageIndex)?.usage
+    val measuredInput = lastUsage?.let {
+        it.inputTokens + it.cacheCreationInputTokens + it.cacheReadInputTokens
+    }
+    val pendingTokens = if (lastUsageIndex >= 0) {
+        visible.drop(lastUsageIndex + 1).sumOf { estimateMessageTokens(it, includeImages) }
+    } else {
+        0
+    }
+    val measured = contextManagerEnabled && measuredInput != null
+    val contentTokens = if (measured) {
+        measuredInput!! + pendingTokens
+    } else {
+        systemTokens + toolTokens + plan.includedTokens
+    }
     val estimatedTotal = contentTokens + outputReserve
-    val lastUsage = visible.lastOrNull { it.role == "assistant" && it.usage != null }?.usage
+    val cumulativeUsage = visible.fold(LocalUsage()) { acc, message ->
+        val u = message.usage ?: return@fold acc
+        LocalUsage(
+            inputTokens = acc.inputTokens + u.inputTokens,
+            cacheCreationInputTokens = acc.cacheCreationInputTokens + u.cacheCreationInputTokens,
+            cacheReadInputTokens = acc.cacheReadInputTokens + u.cacheReadInputTokens,
+            outputTokens = acc.outputTokens + u.outputTokens,
+            webSearchRequests = acc.webSearchRequests + u.webSearchRequests,
+        )
+    }
+    // 只统计已结束的回答：流式中不更新，数字在每轮结束后才变化。
+    var timedOutput = 0
+    var timedMillis = 0L
+    visible.forEach { message ->
+        if (message.role != "assistant" || message.status == "streaming") return@forEach
+        val usage = message.usage ?: return@forEach
+        val started = message.startedAt ?: return@forEach
+        val finished = message.finishedAt ?: return@forEach
+        if (finished <= started) return@forEach
+        timedOutput += usage.outputTokens
+        timedMillis += finished - started
+    }
+    val averageTokensPerSecond = if (timedMillis > 0) {
+        (timedOutput * 1000.0 / timedMillis).roundToInt()
+    } else {
+        null
+    }
     return ContextUsage(
         budgetId = budgetId,
         limits = limits,
         plan = plan,
         systemTokens = systemTokens,
+        toolTokens = toolTokens,
         memoryTokens = memoryTokens,
         outputReserve = outputReserve,
         contentTokens = contentTokens,
@@ -214,6 +314,32 @@ fun analyzeSessionContext(
         shouldCompact = contextManagerEnabled && estimatedTotal >= limits.compressHint,
         overSoftLimit = contextManagerEnabled && estimatedTotal > limits.softLimit,
         lastUsage = lastUsage,
+        measured = measured,
+        cumulativeUsage = cumulativeUsage,
+        averageTokensPerSecond = averageTokensPerSecond,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// 记忆整理冷却（5 分钟 / 至少 8 轮；自动与手动共用，§25.3）
+// ---------------------------------------------------------------------------
+
+const val MEMORY_COOLDOWN_MS = 5 * 60_000L
+const val MEMORY_ROUND_GAP = 8
+
+data class MemoryCooldownState(
+    val remainingMs: Long,
+    val remainingRounds: Int,
+) {
+    val blocked: Boolean get() = remainingMs > 0 || remainingRounds > 0
+}
+
+fun memoryCooldownState(session: LocalSession, now: Long = System.currentTimeMillis()): MemoryCooldownState {
+    val at = session.memoryUpdatedAt ?: return MemoryCooldownState(0, 0)
+    val rounds = getContextRounds(session.visibleMessages()).size
+    return MemoryCooldownState(
+        remainingMs = (at + MEMORY_COOLDOWN_MS - now).coerceAtLeast(0),
+        remainingRounds = (session.memoryUpdatedRounds + MEMORY_ROUND_GAP - rounds).coerceAtLeast(0),
     )
 }
 

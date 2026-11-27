@@ -16,10 +16,14 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.0-rc.1"
     }
 
     buildTypes {
+        // 调试包不占用正式版本号：同名版本 + -debug 后缀（versionCode 恒 1）
+        debug {
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -54,6 +58,9 @@ dependencies {
     implementation(platform(libs.compose.bom))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.lottie.compose)
+    implementation(libs.jlatexmath.android)
+    implementation(libs.haze)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

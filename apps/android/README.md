@@ -32,7 +32,7 @@ cd apps/android
 - [x] 导入/导出入口（SAF）+ 模拟器安装启动冒烟
 - [ ] 会话重命名/删除确认、错误重试、消息复制、Markdown 渲染
 - [ ] 语音通话（AudioRecord/VAD/ASR/TTS/AudioTrack/打断/前台服务）
-- [ ] 震动语义反馈、上下文管理器、用量卡片、分享（本地 + 加密链接）
+- [ ] 震动语义反馈、上下文与记忆、用量卡片、分享（本地 + 加密链接）
 - [ ] golden fixtures 与官方 chat-demo 实测、真机验收与发布
 
 ## 铁律

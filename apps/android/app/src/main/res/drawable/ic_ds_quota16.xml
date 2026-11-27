@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <!-- 额度：叠放的三枚圆盘（对齐官方 2.10.0 回答操作行的用量入口） -->
+    <path
+        android:pathData="M8 1.5C11.31 1.5 14 2.76 14 4.32C14 5.88 11.31 7.14 8 7.14C4.69 7.14 2 5.88 2 4.32C2 2.76 4.69 1.5 8 1.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.5"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M2 4.32V8.02C2 9.58 4.69 10.84 8 10.84C11.31 10.84 14 9.58 14 8.02V4.32"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M2 8.02V11.72C2 13.28 4.69 14.54 8 14.54C11.31 14.54 14 13.28 14 11.72V8.02"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

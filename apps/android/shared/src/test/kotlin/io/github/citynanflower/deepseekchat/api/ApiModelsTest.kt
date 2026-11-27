@@ -54,6 +54,27 @@ class ApiModelsTest {
     }
 
     @Test
+    fun `pro standard web search declares web_search_20250305`() {
+        val body = buildMessageRequest(
+            model = ChatModel.Pro,
+            system = "system",
+            messages = listOf(userMessageParam("hi")),
+            thinking = true,
+            effort = "high",
+            webSearchMaxUses = 5,
+            safetyCheck = false,
+            title = false,
+        )
+        val tool = (body["tools"] as kotlinx.serialization.json.JsonArray).single().jsonObject
+        assertEquals("web_search_20250305", tool["type"]?.jsonPrimitive?.content)
+        assertEquals("web_search", tool["name"]?.jsonPrimitive?.content)
+        assertEquals("5", tool["max_uses"]?.jsonPrimitive?.content)
+        // 服务端限制：标准搜索不能与 safety_check / title 同请求
+        assertFalse(body.containsKey("safety_check"))
+        assertFalse(body.containsKey("title"))
+    }
+
+    @Test
     fun `usage total matches official accumulated token usage`() {
         val usage = MessageUsage(
             inputTokens = 100,

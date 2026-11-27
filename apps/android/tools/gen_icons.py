@@ -184,11 +184,14 @@ def convert(svg: str) -> str | None:
             xml = path_xml(m.group(0), root_fill)
             if xml:
                 if sx != 1 or sy != 1:
-                    # Wrap each path in a scale group around the viewbox center.
+                    # 翻转矩阵 matrix(1 0 0 -1 0 vh)：pivot 由平移量解出
+                    # （pivot*(1-s) = t），不能同时再叠 translate（会双重补偿移出视口）。
+                    px = tx / (1 - sx) if abs(sx - 1) > 1e-6 else vw / 2
+                    py = ty / (1 - sy) if abs(sy - 1) > 1e-6 else vh / 2
                     paths.append(
                         f'    <group android:scaleX="{sx:g}" android:scaleY="{sy:g}" '
-                        f'android:pivotX="{vw/2:g}" android:pivotY="{vh/2:g}" '
-                        f'android:translateX="{tx:g}" android:translateY="{ty:g}">'
+                        f'android:pivotX="{px:g}" android:pivotY="{py:g}" '
+                        f'android:translateX="0" android:translateY="0">'
                     )
                     paths.append("    " + xml.strip())
                     paths.append("    </group>")

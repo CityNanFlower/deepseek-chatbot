@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <!-- 与空心图标同轮廓；与空心图标同尺寸；拇指与手柄之间留 0.25dp 内部留白 -->
+    <group android:scaleX="1" android:scaleY="1" android:pivotX="8" android:pivotY="8">
+        <path android:pathData="M9.33 6V3.33a2 2 0 0 0-2-2L4.9 7.33v7.33h7.29a1.33 1.33 0 0 0 1.33-1.13l0.92-6a1.33 1.33 0 0 0-1.33-1.53H9.33Z" android:fillColor="#FF000000" />
+        <path android:pathData="M4.4 14.67H2.67a1.33 1.33 0 0 1-1.33-1.33V8.67a1.33 1.33 0 0 1 1.33-1.33h1.73" android:fillColor="#FF000000" />
+    </group>
+</vector>

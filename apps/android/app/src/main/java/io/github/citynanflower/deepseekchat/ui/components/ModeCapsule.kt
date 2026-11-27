@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -18,12 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import io.github.citynanflower.deepseekchat.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,17 +43,21 @@ import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 
+/** 官方 demo 口径：闪电/钻石/笔均为黄色填充，笔尾用品牌蓝 */
+private val modeIconYellow = Color(0xFFFFB700)
+private val modePenTail = Color(0xFF4D6BFE)
+
 @Composable
 private fun modeIcon(mode: ModeId): Painter = when (mode) {
-    ModeId.Expert -> DsIcons.diamond
-    ModeId.Chat -> DsIcons.bolt
-    ModeId.Create -> DsIcons.pen
+    ModeId.Expert -> DsIcons.diamondFill
+    ModeId.Chat -> DsIcons.boltFill
+    ModeId.Create -> DsIcons.penFillDual
 }
 
-private fun modeFullLabel(mode: ModeId): String = when (mode) {
-    ModeId.Expert -> "专家模式"
-    ModeId.Chat -> "极速模式"
-    ModeId.Create -> "创作模式"
+private fun modeFullLabel(mode: ModeId, english: Boolean = false): String = when (mode) {
+    ModeId.Expert -> if (english) "Expert" else "专家模式"
+    ModeId.Chat -> if (english) "Fast" else "极速模式"
+    ModeId.Create -> if (english) "Create" else "创作模式"
 }
 
 /**
@@ -66,6 +74,7 @@ fun ModeCapsule(
 ) {
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
+    val english = io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current
     Box(
         modifier
             .width(DsTokens.modeStageWidthMobile)
@@ -104,7 +113,16 @@ fun ModeCapsule(
                 label = "mode-pad",
             )
             val bg by animateColorAsState(
-                if (active) colors.modeSelectedBottom else colors.modeCardBg,
+                if (active) {
+                    colors.modeSelectedBottom
+                } else {
+                    // 不描边：未选中卡用极浅灰底与页面区分（深色沿用 modeCardBg）
+                    if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) {
+                        colors.modeCardBg
+                    } else {
+                        colors.codeBackground
+                    }
+                },
                 tween(DsTokens.transitionSlowMs),
                 label = "mode-bg",
             )
@@ -113,54 +131,88 @@ fun ModeCapsule(
                 tween(DsTokens.transitionSlowMs),
                 label = "mode-fg",
             )
-            val border by animateColorAsState(
-                if (active) colors.modeSelectedBorder else colors.border,
-                tween(DsTokens.transitionSlowMs),
-                label = "mode-border",
-            )
-            Row(
+            // 选中卡/未选中卡都不画描边（用户要求去掉黑色描边），靠底色与阴影区分
+            val isDark = io.github.citynanflower.deepseekchat.ui.LocalIsDark.current
+            Box(
                 Modifier
                     .offset(x = x)
                     .zIndex(if (active) 3f else 1f)
-                    .height(height)
-                    .clip(RoundedCornerShape(DsTokens.modeCardRadius))
-                    .then(
-                        if (active) {
-                            Modifier
-                                .shadow(
-                                    elevation = 12.dp,
-                                    shape = RoundedCornerShape(DsTokens.modeCardRadius),
-                                    ambientColor = colors.modeShadow,
-                                    spotColor = colors.modeShadow,
-                                )
-                                .background(
+                    .graphicsLayer { alpha = if (active) 1f else 0.8f }
+                    .height(height),
+            ) {
+                if (active) {
+                    // box-shadow: 0 8px 20px rgba(57,100,254,0.16), 0 2px 6px rgba(72,104,178,0.1)
+                    CssSoftShadow(
+                        specs = if (isDark) {
+                            listOf(Triple(8.dp, 20.dp, Color(0x73000000)))
+                        } else {
+                            listOf(
+                                Triple(8.dp, 20.dp, Color(0x293964FE)),
+                                Triple(2.dp, 6.dp, Color(0x1A4868B2)),
+                            )
+                        },
+                        radius = DsTokens.modeCardRadius,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                Box(
+                    Modifier
+                        // 只撑满槽位高度；宽度仍由内容（文字+padding）决定，避免整张卡铺满舞台
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(DsTokens.modeCardRadius))
+                        .then(
+                            if (active) {
+                                Modifier.background(
                                     Brush.verticalGradient(
                                         listOf(colors.modeSelectedTop, colors.modeSelectedBottom)
                                     )
                                 )
-                        } else {
-                            Modifier.background(bg)
-                        }
-                    )
-                    .border(1.dp, border, RoundedCornerShape(DsTokens.modeCardRadius))
-                    .clickable(enabled = enabled) { if (!active) onSelect(mode) }
-                    .padding(horizontal = pad),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    painter = modeIcon(mode),
-                    contentDescription = null,
-                    tint = fg,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = modeFullLabel(mode),
-                    fontSize = (if (active) DsTokens.fs15 else DsTokens.fs14).sp * scale,
-                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                    color = fg,
-                )
+                            } else {
+                                Modifier.background(bg)
+                            }
+                        )
+                        .clickable(enabled = enabled) { if (!active) onSelect(mode) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (active) {
+                        // inset 0 1px 0 rgba(255,255,255,0.7)：顶边高光（光感）
+                        // matchParentSize 不参与测量，避免 fillMaxWidth 把 wrap-content 卡片撑满舞台
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to if (isDark) Color(0x24FFFFFF) else Color(0xB3FFFFFF),
+                                        0.02f to Color.Transparent,
+                                    ),
+                                ),
+                        )
+                    }
+                    Row(
+                        Modifier.padding(horizontal = pad),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = modeIcon(mode),
+                            contentDescription = null,
+                            // 专家钻石（黄底奶白切面）与创作双色笔都使用自身配色，不套单色 tint，
+                            // 否则切面/笔尾线条会被同一色覆盖而消失
+                            tint = if (mode == ModeId.Create || mode == ModeId.Expert) {
+                                Color.Unspecified
+                            } else {
+                                modeIconYellow
+                            },
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = modeFullLabel(mode, english),
+                            fontSize = (if (active) DsTokens.fs15 else DsTokens.fs14).sp * scale,
+                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                            color = fg,
+                        )
+                    }
+                }
             }
         }
     }
@@ -177,9 +229,10 @@ fun CreateTierTabs(
     val scale = LocalFontScale.current
     Row(
         modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+            // 与「深度思考」芯片同高，且不再用黑色描边
+            .height(32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.codeBackground)
             .padding(2.dp)
     ) {
         CreateTier.entries.forEach { tier ->
@@ -188,13 +241,13 @@ fun CreateTierTabs(
                 Modifier
                     .height(28.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .then(if (active) Modifier.background(DsTokens.Light.staticBlue50) else Modifier)
+                    .then(if (active) Modifier.background(colors.brandSoft) else Modifier)
                     .clickable(enabled = enabled) { onSelect(tier) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    tier.label,
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr(tier.label),
                     fontSize = (DsTokens.fs13 * scale).sp,
                     lineHeight = (20 * scale).sp,
                     color = if (active) colors.brand else colors.textSecondary,

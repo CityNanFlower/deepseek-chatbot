@@ -93,6 +93,7 @@ data class PortableBundle(
     val index: List<PortableIndexEntry>,
     /** ZIP 条目名 → 图片字节；条目名与 FILE 片段的 export_path 对应 */
     val images: Map<String, ByteArray>,
+    val imageNames: List<String> = emptyList(),
 )
 
 val portableJson = Json {

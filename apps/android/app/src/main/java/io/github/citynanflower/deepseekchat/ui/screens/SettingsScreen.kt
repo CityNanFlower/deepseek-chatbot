@@ -1,77 +1,159 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+﻿@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package io.github.citynanflower.deepseekchat.ui.screens
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import io.github.citynanflower.deepseekchat.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.citynanflower.deepseekchat.R
 import io.github.citynanflower.deepseekchat.chat.CreateTier
 import io.github.citynanflower.deepseekchat.chat.GENRES
 import io.github.citynanflower.deepseekchat.chat.ModeId
+import io.github.citynanflower.deepseekchat.chat.resolveSessionProfile
+import io.github.citynanflower.deepseekchat.context.BUDGET_CUSTOM
+import io.github.citynanflower.deepseekchat.context.BUDGET_FOLLOW
 import io.github.citynanflower.deepseekchat.context.ContextBudgetId
+import io.github.citynanflower.deepseekchat.context.budgetFollowsMode
+import io.github.citynanflower.deepseekchat.context.resolveContextBudget
 import io.github.citynanflower.deepseekchat.context.analyzeSessionContext
+import io.github.citynanflower.deepseekchat.context.limitsFor
+import io.github.citynanflower.deepseekchat.data.LocationData
+import io.github.citynanflower.deepseekchat.local.visibleMessages
 import io.github.citynanflower.deepseekchat.local.LocalPreset
-import io.github.citynanflower.deepseekchat.ui.ChatViewModel
 import io.github.citynanflower.deepseekchat.ui.ChatUiState
+import io.github.citynanflower.deepseekchat.ui.SessionSummary
+import io.github.citynanflower.deepseekchat.ui.ChatViewModel
 import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
+import io.github.citynanflower.deepseekchat.ui.LocalIconScale
 import io.github.citynanflower.deepseekchat.ui.components.DSAvatar
+import io.github.citynanflower.deepseekchat.ui.components.DSDialog
+import io.github.citynanflower.deepseekchat.ui.components.DsButton
+import io.github.citynanflower.deepseekchat.ui.components.DsButtonStyle
+import io.github.citynanflower.deepseekchat.ui.components.DsScaleSlider
 import io.github.citynanflower.deepseekchat.ui.components.DSCard
 import io.github.citynanflower.deepseekchat.ui.components.DSDivider
 import io.github.citynanflower.deepseekchat.ui.components.DSIconButton
 import io.github.citynanflower.deepseekchat.ui.components.DSRow
 import io.github.citynanflower.deepseekchat.ui.components.DSSectionLabel
-import io.github.citynanflower.deepseekchat.ui.components.SoftChip
 import io.github.citynanflower.deepseekchat.ui.components.DSSwitch
-import io.github.citynanflower.deepseekchat.ui.components.DsIcons
 import io.github.citynanflower.deepseekchat.ui.components.DsCaptionTextStyle
+import io.github.citynanflower.deepseekchat.ui.components.DsCenterTip
 import io.github.citynanflower.deepseekchat.ui.components.DsRowTextStyle
+import io.github.citynanflower.deepseekchat.ui.components.DsActionMenu
+import io.github.citynanflower.deepseekchat.ui.components.DsActionMenuItem
+import io.github.citynanflower.deepseekchat.ui.components.DsMenu
+import io.github.citynanflower.deepseekchat.ui.components.DsMenuItem
+import io.github.citynanflower.deepseekchat.ui.components.DsIcons
+import io.github.citynanflower.deepseekchat.ui.components.DsMiniSlider
+import io.github.citynanflower.deepseekchat.ui.components.SoftChip
+import io.github.citynanflower.deepseekchat.ui.components.blockParentScroll
+import io.github.citynanflower.deepseekchat.ui.components.longPressRow
+import io.github.citynanflower.deepseekchat.ui.components.UsageCostCard
+import io.github.citynanflower.deepseekchat.ui.components.CumulativeCostCard
 
-enum class SettingsPage { Root, Account, Data, FontSize, Personalize, Context, About, Presets }
+/** 设置子页；父级返回关系与 Web mobileParents 一致 */
+enum class SettingsPage(val title: String, val parent: SettingsPage?) {
+    Root("设置", null),
+    Account("账号管理", null),
+    Data("数据管理", null),
+    FontSize("字体大小", null),
+    Personalize("个性化", null),
+    Presets("预设管理", Personalize),
+    Context("上下文与记忆", null),
+    Agreement("服务协议", null),
+    AgreementUser("用户协议", Agreement),
+    AgreementPrivacy("隐私政策", Agreement),
+    AgreementShare("第三方信息共享清单", Agreement),
+    AgreementCollect("个人信息收集清单", Agreement),
+    AgreementPerms("应用权限", Agreement),
+    Minor("未成年人模式", Account),
+    Shared("我分享过的对话", Data),
+}
+
+private const val APP_VERSION = "0.1.0-rc.1"
+private const val APP_VERSION_CODE = 1
+/** 线上最新版本常量：发布新版本时更新 */
+private const val LATEST_APP_VERSION = "0.1.0-rc.1"
 
 @Composable
 fun SettingsScreen(
@@ -80,87 +162,217 @@ fun SettingsScreen(
     onClose: () -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    pendingImportName: String? = null,
+    onConfirmImport: () -> Unit = {},
+    onCancelImport: () -> Unit = {},
     onHelp: () -> Unit,
+    onOpenSession: (String, String?) -> Unit = { _, _ -> },
     initialPage: SettingsPage = SettingsPage.Root,
+    /** 从输入框下方用量卡进入：自动滚到「当前对话」 */
+    jumpToCurrentChat: Boolean = false,
 ) {
     var page by remember { mutableStateOf(initialPage) }
-    val colors = LocalDeepSeekColors.current
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(colors.background)
-    ) {
-        SettingsHeader(
-            title = when (page) {
-                SettingsPage.Root -> "设置"
-                SettingsPage.Account -> "账号管理"
-                SettingsPage.Data -> "数据管理"
-                SettingsPage.FontSize -> "字体大小"
-                SettingsPage.Personalize -> "个性化"
-                SettingsPage.Context -> "上下文管理器"
-                SettingsPage.About -> "关于"
-                SettingsPage.Presets -> "预设管理"
-            },
-            onBack = {
-                if (page == SettingsPage.Root) onClose() else page = SettingsPage.Root
-            },
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) {
-            when (page) {
-                SettingsPage.Root -> SettingsRoot(
-                    state,
-                    vm,
-                    onOpen = { page = it },
-                    onHelp = onHelp,
-                )
-                SettingsPage.Account -> AccountPage(state, vm)
-                SettingsPage.Data -> DataPage(state, vm, onExport, onImport)
-                SettingsPage.FontSize -> FontSizePage(state, vm)
-                SettingsPage.Personalize -> PersonalizePage(state, vm) { page = SettingsPage.Presets }
-                SettingsPage.Context -> ContextPage(state, vm)
-                SettingsPage.About -> AboutPage()
-                SettingsPage.Presets -> PresetsPage(state, vm)
-            }
-            Spacer(Modifier.height(32.dp))
+    // 居中黑底白字小弹窗（未成年模式/检查更新结果），1.8s 自动消失
+    var blackTip by remember { mutableStateOf<String?>(null) }
+    val showTip: (String) -> Unit = { text -> blackTip = text }
+    LaunchedEffect(blackTip) {
+        if (blackTip != null) {
+            kotlinx.coroutines.delay(1800)
+            blackTip = null
         }
     }
+    // 检查更新：发现新版本时弹更新对话框
+    var updateDialog by remember { mutableStateOf(false) }
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+
+    // 返回导航：子页回父页，根页关闭设置（系统返回键与顶栏返回键同路径）
+    val navigateBack: () -> Unit = {
+        if (page == SettingsPage.Root) onClose()
+        else if (!state.settings.hasApiKey && page.parent == SettingsPage.Agreement) onClose()
+        else page = page.parent ?: SettingsPage.Root
+    }
+    // 子页拦截系统返回键回父页；根页放行给宿主（宿主负责连带关闭侧边栏）
+    androidx.activity.compose.BackHandler(enabled = page != SettingsPage.Root) { navigateBack() }
+
+    val checkUpdate = {
+        if (APP_VERSION != LATEST_APP_VERSION) {
+            updateDialog = true
+        } else {
+            showTip("当前已是最新版本")
+        }
+        Unit
+    }
+
+    val isDarkRoot = io.github.citynanflower.deepseekchat.ui.LocalIsDark.current
+    Box(Modifier.fillMaxSize().background(if (isDarkRoot) Color(0xFF151517) else Color(0xFFF8F8F8))) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsHeader(
+                title = io.github.citynanflower.deepseekchat.ui.i18n.tr(page.title),
+                onBack = navigateBack,
+            )
+            if (page == SettingsPage.Minor) {
+                // 未成年模式自带满高布局（内容滚动 + 确认按钮固定底部）
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    MinorModePage(state = state, vm = vm, showTip = showTip)
+                }
+            } else if (page == SettingsPage.FontSize) {
+                // 官方 o10：预览区 + 贴底全宽面板；不进滚动列（weight 贴底失效、15dp padding 会内缩）
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    FontSizePage(state, vm)
+                }
+            } else {
+                val scrollStates = remember { androidx.compose.runtime.mutableStateMapOf<SettingsPage, androidx.compose.foundation.ScrollState>() }
+                val bodyScroll = scrollStates.getOrPut(page) { androidx.compose.foundation.ScrollState(initial = 0) }
+                LaunchedEffect(bodyScroll.value) { notifyScroll(bodyScroll.value) }
+                // 从输入框下方用量卡进入：滚到「当前对话」锚点（等锚点测量完成）
+                var bodyTopY by remember(page) { androidx.compose.runtime.mutableIntStateOf(0) }
+                var contextAnchorY by remember(page) { androidx.compose.runtime.mutableIntStateOf(0) }
+                var pendingJump by remember(page) { androidx.compose.runtime.mutableStateOf(jumpToCurrentChat) }
+                LaunchedEffect(page, contextAnchorY, pendingJump) {
+                    if (page == SettingsPage.Context && pendingJump && contextAnchorY > 0) {
+                        kotlinx.coroutines.delay(60)
+                        bodyScroll.animateScrollTo(contextAnchorY.coerceAtMost(bodyScroll.maxValue))
+                        pendingJump = false
+                    }
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { bodyTopY = it.positionInWindow().y.toInt() }
+                        .verticalScroll(bodyScroll)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    when (page) {
+                        SettingsPage.Root -> SettingsRoot(
+                            state, vm,
+                            onOpen = { page = it },
+                            onCheckUpdate = checkUpdate,
+                            onHelp = onHelp,
+                        )
+                        SettingsPage.FontSize -> {} // 宿主已独立满高分支处理
+                        SettingsPage.Account -> AccountPage(state, vm, onOpen = { page = it }, showTip = showTip)
+                        SettingsPage.Data -> DataPage(state, vm, onExport, onImport, pendingImportName, onConfirmImport, onCancelImport, onOpen = { page = it })
+                        SettingsPage.Personalize -> PersonalizePage(state, vm) { page = SettingsPage.Presets }
+                        SettingsPage.Presets -> PresetsPage(state, vm)
+                        SettingsPage.Context -> ContextPage(
+                            state, vm,
+                            onCurrentChatY = { windowY ->
+                                contextAnchorY = windowY - bodyTopY + bodyScroll.value
+                            },
+                        )
+                        SettingsPage.Agreement -> AgreementPage(onOpen = { page = it })
+                        SettingsPage.AgreementUser, SettingsPage.AgreementPrivacy,
+                        SettingsPage.AgreementShare, SettingsPage.AgreementCollect,
+                        SettingsPage.AgreementPerms -> LegalPage(page)
+                        SettingsPage.Shared -> {
+                            var recordsNonce by remember { mutableStateOf(0) }
+                            val records = remember(recordsNonce) { vm.sharedRecords() }
+                            SharedSessionsPage(
+                                records = records,
+                                onOpen = { id, anchor -> onOpenSession(id, anchor) },
+                                onDelete = { id ->
+                                    vm.deleteSharedRecord(id)
+                                    recordsNonce++
+                                },
+                            )
+                        }
+                        SettingsPage.Minor -> {}
+                    }
+                    Spacer(Modifier.height(36.dp))
+                }
+            }
+        }
+        // 居中黑底白字小弹窗（与主页自动朗读提示共用 DsCenterTip）
+        DsCenterTip(blackTip)
+    }
+    if (updateDialog) {
+        UpdateDialog(onDismiss = { updateDialog = false })
+    }
 }
+
+@Composable
+private fun titleOf(page: SettingsPage): String = io.github.citynanflower.deepseekchat.ui.i18n.tr(page.title)
 
 @Composable
 private fun SettingsHeader(title: String, onBack: () -> Unit) {
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
-    Row(
+    val scrollState = rememberScrollState()
+    // 用户要求：下拉时只加一道淡化分割线，返回键/标题位置与尺寸完全不变
+    val scrolled = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val dividerAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (scrolled.value) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(160),
+        label = "settings-divider",
+    )
+    Column(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(60.dp)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) Color(0xFF151517) else Color(0xFFF8F8F8))
     ) {
-        DSIconButton(
-            icon = DsIcons.back,
-            contentDescription = "返回",
-            onClick = onBack,
-            size = 40.dp,
-            iconSize = 20.dp,
-            tint = colors.textPrimary,
-        )
-        Text(
-            title,
-            fontSize = (DsTokens.fs14 * scale).sp,
-            lineHeight = (22 * scale).sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.textPrimary,
-            modifier = Modifier.weight(1f).padding(start = 6.dp),
+        Row(
+            Modifier
+                .fillMaxWidth()
+                // 官方 TopBar：heightIn(min 44dp) + 水平 padding 4dp
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier
+                    // 官方返回键 32dp 圆形（恢复浅灰底圆，之前的白底+边线是误改）
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(colors.hover)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = DsIcons.chevronLeft,
+                    contentDescription = "返回",
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size((18 * LocalIconScale.current).dp),
+                )
+            }
+            Text(
+                title,
+                // 官方顶栏标题 16sp W500，水平 padding 24dp，LineHeightStyle(trimBoth, Center)
+                fontSize = (16 * scale).sp,
+                lineHeight = (24 * scale).sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.sp,
+                color = colors.textPrimary,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 24.dp),
+                textAlign = TextAlign.Center,
+            )
+            // 官方尾部配重 Box 宽 42dp（平衡左侧返回键）
+            Spacer(Modifier.width(42.dp))
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background((if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) Color(0xFF353638) else Color(0xFFF0F0F0)).copy(alpha = dividerAlpha))
         )
     }
+    // 该 header 不直接持有滚动容器；由 SettingsScreen 的滚动条驱动
+    HeaderScrollBus.consume = { value -> scrolled.value = value > 2 }
+}
+
+/** 页面滚动 → 顶栏收窄状态的桥（避免把滚动状态层层下传） */
+private object HeaderScrollBus {
+    var consume: ((Int) -> Unit)? = null
+}
+
+private fun notifyScroll(scrollTop: Int) {
+    HeaderScrollBus.consume?.invoke(scrollTop)
 }
 
 @Composable
@@ -168,101 +380,80 @@ private fun SettingsRoot(
     state: ChatUiState,
     vm: ChatViewModel,
     onOpen: (SettingsPage) -> Unit,
+    onCheckUpdate: () -> Unit,
     onHelp: () -> Unit,
 ) {
     var sheet by remember { mutableStateOf<String?>(null) }
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
 
-    DSSectionLabel("账户")
-    DSCard {
-        NavRow(DsIcons.user, "账号管理", state.settings.userName.ifBlank { "用户" }) {
-            onOpen(SettingsPage.Account)
-        }
-        DSDivider()
-        NavRow(DsIcons.data, "数据管理") { onOpen(SettingsPage.Data) }
+    GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("账号", en = "Account"), first = true)
+    SettingsCard {
+        NavRow(icon = DsIcons.offUser, label = io.github.citynanflower.deepseekchat.ui.i18n.tr("账号管理")) { onOpen(SettingsPage.Account) }
+        NavRow(icon = DsIcons.offData, label = io.github.citynanflower.deepseekchat.ui.i18n.tr("数据管理")) { onOpen(SettingsPage.Data) }
     }
 
-    DSSectionLabel("应用")
-    DSCard {
-        NavRow(DsIcons.globe, "语言", localeLabel(state.settings.locale)) { sheet = "locale" }
-        DSDivider()
-        NavRow(DsIcons.light, "外观", themeLabel(state.settings.theme)) { sheet = "theme" }
-        DSDivider()
-        NavRow(DsIcons.textSelect, "字体大小") { onOpen(SettingsPage.FontSize) }
-        DSDivider()
-        NavRow(DsIcons.sliders, "个性化") { onOpen(SettingsPage.Personalize) }
-        DSDivider()
-        NavRow(DsIcons.browse, "位置信息", state.settings.location ?: "未设置") { sheet = "location" }
-        DSDivider()
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(DsIcons.vibrate, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("震动反馈", style = DsRowTextStyle(), color = colors.textPrimary)
-                Text(
-                    "操作与提示时轻微振动",
-                    style = DsCaptionTextStyle(),
-                    color = colors.textTertiary,
-                )
-            }
-            DSSwitch(on = state.settings.haptics, onChange = vm::setHaptics)
-        }
+    GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("应用", en = "App"))
+    SettingsCard {
+        NavRow(DsIcons.offGlobeLanguageRegular, io.github.citynanflower.deepseekchat.ui.i18n.tr("语言"), localeLabel(state.settings.locale)) { sheet = "locale" }
+        NavRow(DsIcons.offSun, io.github.citynanflower.deepseekchat.ui.i18n.tr("外观"), themeLabel(state.settings.theme)) { sheet = "theme" }
+        NavRow(
+            label = io.github.citynanflower.deepseekchat.ui.i18n.tr("字体大小"),
+            onClick = { onOpen(SettingsPage.FontSize) },
+            customIcon = { FontAAIcon() },
+        )
+        NavRow(DsIcons.offWand, io.github.citynanflower.deepseekchat.ui.i18n.tr("个性化"), iconSize = 20.dp) { onOpen(SettingsPage.Personalize) }
+        NavRow(DsIcons.locationPin, io.github.citynanflower.deepseekchat.ui.i18n.tr("位置信息"), state.settings.location ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("未设置"), iconSize = 17.dp) { sheet = "location" }
+        SwitchRow(io.github.citynanflower.deepseekchat.ui.i18n.tr("震动反馈"), state.settings.haptics, vm::setHaptics, icon = DsIcons.vibrate, iconSize = 19.dp)
     }
 
-    DSSectionLabel("语音")
-    DSCard {
+    GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("语音", en = "Voice"))
+    SettingsCard {
         NavRow(
             DsIcons.playMedia,
-            "朗读音色",
-            if (state.settings.ttsVoice == "tide") "暗潮（男声）" else "海星（女声）",
+            io.github.citynanflower.deepseekchat.ui.i18n.tr("朗读音色"),
+            if (state.settings.ttsVoice == "tide") io.github.citynanflower.deepseekchat.ui.i18n.tr("暗潮（男声）") else io.github.citynanflower.deepseekchat.ui.i18n.tr("海星（女声）"),
+            iconSize = 18.dp,
         ) { sheet = "voice" }
-        DSDivider()
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(DsIcons.playMedia, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("自动朗读", style = DsRowTextStyle(), color = colors.textPrimary, modifier = Modifier.weight(1f))
-            DSSwitch(on = state.settings.autoReadAloud, onChange = vm::setAutoReadAloud)
-        }
     }
 
-    DSSectionLabel("开发者工具")
-    DSCard {
-        NavRow(DsIcons.think16, "上下文管理器") { onOpen(SettingsPage.Context) }
+    GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("开发者工具", en = "Developer"))
+    SettingsCard {
+        NavRow(DsIcons.sliders, io.github.citynanflower.deepseekchat.ui.i18n.tr("上下文与记忆"), iconSize = 21.dp) { onOpen(SettingsPage.Context) }
     }
 
-    DSSectionLabel("关于")
-    DSCard {
-        NavRow(DsIcons.info, "关于应用") { onOpen(SettingsPage.About) }
-        DSDivider()
-        NavRow(DsIcons.book, "帮助与反馈") { onHelp() }
+    GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("关于"))
+    SettingsCard {
+        NavRow(DsIcons.offInfo, io.github.citynanflower.deepseekchat.ui.i18n.tr("检查更新"), "$APP_VERSION($APP_VERSION_CODE)") { onCheckUpdate() }
+        NavRow(DsIcons.offListPen, io.github.citynanflower.deepseekchat.ui.i18n.tr("服务协议")) { onOpen(SettingsPage.Agreement) }
+    }
+
+    // 帮助与反馈：独立部分（不属于账户/应用/关于）
+    SettingsCard(modifier = Modifier.padding(top = 24.dp)) {
+        // 官方：帮助与反馈 = FAQ 帮助页（旧误接共享会话页）
+        NavRow(DsIcons.offHelp, io.github.citynanflower.deepseekchat.ui.i18n.tr("帮助与反馈")) { onHelp(); }
     }
 
     when (sheet) {
-        "locale" -> ChoiceSheet(
-            title = "语言",
-            options = listOf("system" to "跟随系统", "zh-CN" to "简体中文", "en-US" to "English"),
+        "locale" -> OptionSheetModal(
+            icon = DsIcons.offGlobeLanguage,
+            title = io.github.citynanflower.deepseekchat.ui.i18n.tr("语言"),
+            options = listOf("system" to io.github.citynanflower.deepseekchat.ui.i18n.tr("跟随系统"), "zh-CN" to "中文 (简体中文)", "en-US" to "English"),
             selected = state.settings.locale,
             onSelect = { vm.setLocale(it); sheet = null },
             onDismiss = { sheet = null },
         )
-        "theme" -> ChoiceSheet(
-            title = "外观",
-            options = listOf("light" to "浅色", "dark" to "深色", "system" to "跟随系统"),
+        "theme" -> OptionSheetModal(
+            icon = DsIcons.offSun,
+            title = io.github.citynanflower.deepseekchat.ui.i18n.tr("外观"),
+            options = listOf("light" to io.github.citynanflower.deepseekchat.ui.i18n.tr("浅色"), "dark" to io.github.citynanflower.deepseekchat.ui.i18n.tr("深色"), "system" to io.github.citynanflower.deepseekchat.ui.i18n.tr("跟随系统")),
             selected = state.settings.theme,
             onSelect = { vm.setTheme(it); sheet = null },
             onDismiss = { sheet = null },
         )
-        "voice" -> ChoiceSheet(
-            title = "朗读音色",
-            options = listOf("stella" to "海星（女声）", "tide" to "暗潮（男声）"),
+        "voice" -> VoiceSheet(
             selected = state.settings.ttsVoice,
-            onSelect = { vm.setTtsVoice(it); sheet = null },
+            onConfirm = { vm.setTtsVoice(it); sheet = null },
             onDismiss = { sheet = null },
         )
         "location" -> LocationSheet(
@@ -274,138 +465,676 @@ private fun SettingsRoot(
 }
 
 @Composable
-private fun AccountPage(state: ChatUiState, vm: ChatViewModel) {
+private fun GroupLabel(text: String, first: Boolean = false) {
+    val scale = LocalFontScale.current
+    Text(
+        text,
+        // 复刻版组标题：13sp/18sp W400 muted，margin 0 16 8；组间 28.2dp（首组由滚动顶 12 起）
+        fontSize = (13 * scale).sp,
+        lineHeight = (18 * scale).sp,
+        fontWeight = FontWeight.Normal,
+        color = LocalDeepSeekColors.current.textTertiary,
+        modifier = Modifier.padding(start = 16.dp, top = if (first) 0.dp else 28.2.dp, bottom = 8.dp),
+    )
+}
+
+/** 白色圆角卡片 16dp：水平 16 由卡片统一提供（复刻版 row padding 16/15 同构），无垂直 padding */
+@Composable
+private fun SettingsCard(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) Color(0xFF212123) else Color.White),
+        content = content,
+    )
+}
+
+/**
+ * 设置卡片标题：与「用户名」「更多账号信息」等行文字同口径（15sp / 22sp / W400 / 左对齐）。
+ * §19.3 纠正了 §18 的 16/24/W500 卡片标题样式。
+ */
+@Composable
+private fun SettingsCardTitle(text: String, modifier: Modifier = Modifier) {
+    val scale = LocalFontScale.current
+    Text(
+        text,
+        fontSize = (DsTokens.fs15 * scale).sp,
+        lineHeight = (22 * scale).sp,
+        fontWeight = FontWeight.Normal,
+        color = LocalDeepSeekColors.current.textPrimary,
+        textAlign = TextAlign.Start,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun AccountPage(
+    state: ChatUiState,
+    vm: ChatViewModel,
+    onOpen: (SettingsPage) -> Unit,
+    showTip: (String) -> Unit,
+) {
     val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    var cropAvatarUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        vm.setAvatar(uri)
+        // 取消选择不清空既有头像
+        if (uri != null) cropAvatarUri = uri
     }
-    var apiKey by remember { mutableStateOf("") }
-    var reveal by remember { mutableStateOf(false) }
+    var editingKey by remember { mutableStateOf(false) }
+    var editingName by remember { mutableStateOf(false) }
+    var nameInput by remember { mutableStateOf(state.settings.userName) }
+    // 进页即读余额（缓存优先），退出重进不丢
+    LaunchedEffect(state.settings.hasApiKey) {
+        if (state.settings.hasApiKey) vm.loadBalance()
+    }
+    var apiKeyInput by remember { mutableStateOf("") }
     var userName by remember(state.settings.userName) { mutableStateOf(state.settings.userName) }
     val uriHandler = LocalUriHandler.current
+    fun open(url: String) = runCatching { uriHandler.openUri(url) }
 
-    DSCard {
+    if (cropAvatarUri != null) {
+        CropAvatarDialog(
+            uri = cropAvatarUri!!,
+            onCancel = { cropAvatarUri = null },
+            onConfirm = { bitmap ->
+                vm.setAvatarBitmap(bitmap)
+                cropAvatarUri = null
+            },
+        )
+    }
+    // 卡片一：头像 / 用户名 / 更多账号信息 / 未成年人模式（Web 同构，无行分割线）
+    SettingsCard {
         Row(
-            Modifier.fillMaxWidth().clickable { pickAvatar.launch("image/*") }.padding(16.dp),
+            // 卡片标题统一 16dp 左基准（与 API Key / 上下文占用一致）
+            Modifier.fillMaxWidth().clickable { pickAvatar.launch("image/*") }
+                .padding(start = 13.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            DSAvatar(state.settings.avatarPath, state.settings.userName.ifBlank { "用户" }, size = 52.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("头像", style = DsRowTextStyle(), color = colors.textPrimary)
-                Text("点击更换；仅保存在本机", style = DsCaptionTextStyle(), color = colors.textTertiary)
-            }
-            Icon(DsIcons.chevronRight, contentDescription = null, tint = colors.textTertiary)
-        }
-        DSDivider(inset = 0.dp)
-        Column(Modifier.padding(16.dp)) {
-            Text("用户名", style = DsRowTextStyle(), color = colors.textPrimary)
-            Spacer(Modifier.height(8.dp))
-            BasicTextField(
-                value = userName,
-                onValueChange = { userName = it },
-                singleLine = true,
-                textStyle = DsRowTextStyle().copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.brand),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.codeBackground)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (userName.isEmpty()) {
-                            Text("输入用户名", style = DsRowTextStyle(), color = colors.textTertiary)
-                        }
-                        inner()
-                    }
-                },
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { vm.setUserName(userName.trim()) }) { Text("保存") }
-            }
-        }
-    }
-
-    Spacer(Modifier.height(12.dp))
-    DSCard {
-        Column(Modifier.padding(16.dp)) {
-            Text("API Key", style = DsRowTextStyle(), color = colors.textPrimary)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (state.settings.hasApiKey) "已保存（Keystore 加密，仅本机）" else "未填写",
-                style = DsCaptionTextStyle(),
-                color = colors.textTertiary,
-            )
-            Spacer(Modifier.height(8.dp))
-            BasicTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                singleLine = true,
-                visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-                textStyle = DsRowTextStyle().copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.brand),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.codeBackground)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (apiKey.isEmpty()) {
-                            Text("输入新的 API Key", style = DsRowTextStyle(), color = colors.textTertiary)
-                        }
-                        inner()
-                    }
-                },
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "隐藏" else "显示") }
-                TextButton(
-                    onClick = {
-                        vm.setApiKey(apiKey)
-                        apiKey = ""
-                    },
-                    enabled = apiKey.isNotBlank(),
-                ) { Text("保存并验证") }
-            }
-        }
-    }
-
-    Spacer(Modifier.height(12.dp))
-    DSCard {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("余额", style = DsRowTextStyle(), color = colors.textPrimary)
-                val balance = state.balance
-                Text(
-                    when {
-                        balance.loading -> "查询中…"
-                        balance.error != null -> balance.error
-                        balance.available == false -> "账号暂不可用"
-                        balance.balances.isNotEmpty() -> balance.balances.joinToString(" · ") {
-                            "${it.currency} ${it.totalBalance}"
-                        }
-                        else -> "填入 API Key 后可查询余额"
-                    },
-                    style = DsCaptionTextStyle(),
-                    color = if (balance.error != null) colors.danger else colors.textTertiary,
+            SettingsCardTitle(io.github.citynanflower.deepseekchat.ui.i18n.tr("头像"))
+            Spacer(Modifier.weight(1f))
+            // 44dp 品牌蓝圆头像 + 右下相机角标（Web AvatarControl）
+            Box(contentAlignment = Alignment.BottomEnd) {
+                DSAvatar(
+                    state.settings.avatarPath,
+                    state.settings.userName.ifBlank { "用户" },
+                    size = 44.dp,
                 )
+                Box(
+                    Modifier
+                        .offset(x = 2.dp, y = 2.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .clickable { pickAvatar.launch("image/*") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = DsIcons.camera,
+                        contentDescription = "更换头像",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
             }
-            TextButton(onClick = vm::loadBalance) { Text("查询余额") }
         }
-        DSDivider()
-        NavRow(DsIcons.browse, "更多账号信息", "前往") {
-            runCatching { uriHandler.openUri("https://platform.deepseek.com/profile") }
+        // 用户名：行内值 + >（与官方账号页同节奏），点行弹窗编辑
+        NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("用户名"), value = state.settings.userName.ifBlank { io.github.citynanflower.deepseekchat.ui.i18n.tr("未设置") }) {
+            nameInput = state.settings.userName
+            editingName = true
+        }
+        NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("更多账号信息"), value = io.github.citynanflower.deepseekchat.ui.i18n.tr("前往")) {
+            open("https://platform.deepseek.com/api_keys")
+        }
+        // 未成年人模式：无图标行，右侧已关闭/开启
+        NavRow(
+            label = io.github.citynanflower.deepseekchat.ui.i18n.tr("未成年人模式"),
+            value = if (state.settings.minorMode) io.github.citynanflower.deepseekchat.ui.i18n.tr("已开启") else io.github.citynanflower.deepseekchat.ui.i18n.tr("已关闭"),
+        ) { onOpen(SettingsPage.Minor) }
+    }
+
+    Spacer(Modifier.height(24.dp))
+    // 卡片二：API Key（Web ApiKeyField：已保存 = 掩码胶囊 + 笔形编辑；编辑 = 胶囊输入 + 底部确定）
+    SettingsCard {
+        Column(Modifier.padding(start = 13.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+            SettingsCardTitle(io.github.citynanflower.deepseekchat.ui.i18n.tr("API Key 管理"))
+            Spacer(Modifier.height(10.dp))
+            val saved = state.settings.hasApiKey && !editingKey
+            if (saved) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(40.dp))
+                        .background(colors.codeBackground)
+                        .padding(start = 16.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "*".repeat(16),
+                        fontSize = (DsTokens.fs15 * scale).sp,
+                        color = colors.textCaption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DSIconButton(
+                        icon = DsIcons.edit,
+                        contentDescription = "修改 API Key",
+                        onClick = {
+                            editingKey = true
+                            apiKeyInput = ""
+                        },
+                        size = 32.dp,
+                        iconSize = 20.dp,
+                        tint = colors.textPrimary,
+                    )
+                }
+            } else {
+                BasicTextField(
+                    value = apiKeyInput,
+                    onValueChange = { apiKeyInput = it },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(mask = '*'),
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = (DsTokens.fs15 * scale).sp,
+                        color = colors.textPrimary,
+                    ),
+                    cursorBrush = SolidColor(colors.brand),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(40.dp))
+                        .background(colors.codeBackground)
+                        .padding(horizontal = 16.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (apiKeyInput.isEmpty()) {
+                                Text(
+                                    io.github.citynanflower.deepseekchat.ui.i18n.tr("请输入 API Key"),
+                                    fontSize = (DsTokens.fs15 * scale).sp,
+                                    color = colors.textTertiary,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                if (apiKeyInput.isNotBlank()) {
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(colors.brand)
+                            .clickable {
+                                vm.setApiKey(apiKeyInput.trim())
+                                apiKeyInput = ""
+                                editingKey = false
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "确定",
+                            fontSize = (DsTokens.fs16 * scale).sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onToast,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(24.dp))
+    // 卡片三：余额（fs18 w700 右值，点行查询）/ 更多（查询用量 ghost + 充值 blue）
+    SettingsCard {
+        val balance = state.balance
+        val valueText = when {
+            !state.settings.hasApiKey -> "填入 API Key 后可查询余额与账号可用性"
+            balance.loading -> "查询中…"
+            balance.error != null -> balance.error
+            balance.available == false -> "账号暂不可用，请前往开放平台检查余额或账号状态"
+            balance.balances.isNotEmpty() -> balance.balances.joinToString(" / ") {
+                "${it.currency} ${it.totalBalance}"
+            }
+            else -> "账号暂不可用，请前往开放平台检查余额或账号状态"
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = state.settings.hasApiKey) {
+                    vm.loadBalance(refresh = true) { ok -> showTip(if (ok) "余额已更新" else "余额读取失败，请稍后再试") }
+                }
+                .padding(start = 13.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingsCardTitle(io.github.citynanflower.deepseekchat.ui.i18n.tr("余额"))
+            Spacer(Modifier.weight(1f))
+            Text(
+                valueText,
+                fontSize = (DsTokens.fs15 * scale).sp,
+                lineHeight = (22 * scale).sp,
+                fontWeight = FontWeight.Normal,
+                color = if (balance.error != null) colors.danger else colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Right,
+                modifier = Modifier.widthIn(max = 230.dp),
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 13.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                io.github.citynanflower.deepseekchat.ui.i18n.tr("更多"),
+                style = DsRowTextStyle(),
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .border(1.dp, colors.border, RoundedCornerShape(100.dp))
+                        .clickable { open("https://platform.deepseek.com/usage") }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(io.github.citynanflower.deepseekchat.ui.i18n.tr("查询用量"), fontSize = (DsTokens.fs14 * scale).sp, color = colors.textPrimary)
+                }
+                Box(
+                    Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(colors.brand)
+                        .clickable { open("https://platform.deepseek.com/topup") }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(io.github.citynanflower.deepseekchat.ui.i18n.tr("充值"), fontSize = (DsTokens.fs14 * scale).sp, color = colors.onToast)
+                }
+            }
         }
     }
     Spacer(Modifier.height(10.dp))
     Text(
         "DeepSeek 未对第三方开放账号资料接口，昵称与头像无法同步官方账号，仅保存在本机。",
-        style = DsCaptionTextStyle(),
+        fontSize = (DsTokens.fs13 * scale).sp,
+        lineHeight = (20 * scale).sp,
         color = colors.textTertiary,
-        modifier = Modifier.padding(horizontal = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp),
     )
+    if (editingName) {
+        DSDialog(title = "修改用户名", onDismiss = { editingName = false }, content = {
+            BasicTextField(
+                value = nameInput,
+                onValueChange = { nameInput = it.take(24) },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = (16 * scale).sp, color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.brand),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.codeBackground)
+                    .padding(horizontal = 14.dp),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (nameInput.isEmpty()) Text("输入用户名", fontSize = (16 * scale).sp, color = colors.textTertiary)
+                        inner()
+                    }
+                },
+            )
+        }, footer = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "取消",
+                    fontSize = (16 * scale).sp,
+                    color = colors.textSecondary,
+                    modifier = Modifier.clickable { editingName = false }.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+                Text(
+                    "保存",
+                    fontSize = (16 * scale).sp,
+                    color = colors.brand,
+                    modifier = Modifier.clickable { vm.setUserName(nameInput.trim()); editingName = false }.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        })
+    }
+}
+
+@Composable
+private fun MinorModePage(
+    state: ChatUiState,
+    vm: ChatViewModel,
+    showTip: (String) -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val englishUi = io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current
+    val now = java.time.LocalDate.now()
+    val years = remember { (1950..now.year).toList() }
+    val months = remember { (1..12).toList() }
+    // 官方两态：未设置=「选择」；已设置=「修改」并回显已保存年月
+    val configured = state.settings.birthYear in 1950..now.year && state.settings.birthMonth in 1..12
+    var year by remember(state.settings.birthYear) {
+        mutableStateOf(if (configured) state.settings.birthYear else now.year - 20)
+    }
+    var month by remember(state.settings.birthMonth) {
+        mutableStateOf(if (configured) state.settings.birthMonth else now.monthValue)
+    }
+
+    // 官方 AgeVerificationPage：页面 padding 40dp、标题 26/36、描述 14/22、滚轮 280dp
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 40.dp)
+        ) {
+            Spacer(Modifier.height(40.dp))
+            Text(
+                if (configured) "修改你的出生年月，验证是否进入未成年人模式"
+                else "选择你的出生年月，验证是否进入未成年人模式",
+                fontSize = (26 * scale).sp,
+                lineHeight = (36 * scale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "仅用于本机判断年龄，不会上传。",
+                fontSize = (14 * scale).sp,
+                lineHeight = (22 * scale).sp,
+                color = colors.textTertiary,
+            )
+            Spacer(Modifier.height(40.dp))
+            // 单条贯通选中带压在两列滚轮之下（官方 Cupertino 全宽选中区）
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .background(colors.neutralBluish150)
+                )
+                if (englishUi) {
+                    Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = 2.dp)) {
+                        Text(
+                            "Year",
+                            fontSize = (12 * scale).sp,
+                            color = colors.textTertiary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "Month",
+                            fontSize = (12 * scale).sp,
+                            color = colors.textTertiary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        MinorWheel(
+                            values = years,
+                            suffix = if (englishUi) "" else "年",
+                            selected = year,
+                            onSelect = { year = it },
+                            alignEnd = true,
+                            showBand = false,
+                            windowRows = 7,
+                        )
+                    }
+                    Box(Modifier.weight(1f)) {
+                        MinorWheel(
+                            values = months,
+                            suffix = if (englishUi) "" else "月",
+                            selected = month,
+                            onSelect = { month = it },
+                            alignEnd = false,
+                            showBand = false,
+                            windowRows = 7,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+        // 确认键与「朗读音色」抽屉一致：全宽胶囊 40dp、左右 24dp、距底安全区 + 24dp
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
+                .height(40.dp)
+                .clip(RoundedCornerShape(100.dp))
+                .background(colors.brand)
+                .clickable {
+                    // 满 18 周岁的时点 = 出生月 1 日 + 18 年
+                    val adultAt = java.time.LocalDate.of(year, month, 1).plusYears(18)
+                    val isAdult = !java.time.LocalDate.now().isBefore(adultAt)
+                    // 官方确认键文案「确认」；写入已验证年月供下次「修改」态回显
+                    vm.setMinorMode(!isAdult, year, month)
+                    showTip(if (isAdult) "未成年模式已关闭" else "未成年模式已开启")
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "确认",
+                fontSize = (16 * scale).sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White,
+            )
+        }
+    }
+}
+
+/** 滚轮列：scroll-snap + 3D 透视（密码锁手感），居中项黑字，其余灰字 */
+@Composable
+private fun MinorWheel(
+    values: List<Int>,
+    suffix: String,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    alignEnd: Boolean,
+    modifier: Modifier = Modifier,
+    showBand: Boolean = true,
+    windowRows: Int = 8,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val listState = rememberLazyListState()
+    val fling = rememberSnapFlingBehavior(lazyListState = listState)
+    val density = LocalDensity.current
+    val itemDp = 40.dp
+    val itemPx = with(density) { itemDp.toPx() }
+    // 视窗 8 行：7 整行 + 上下各半行；上下留白对称 (视窗-行高)/2，保证居中无错位
+    val windowPx = itemPx * windowRows
+    val padPx = (windowPx - itemPx) / 2
+
+    // 当前居中索引
+    val index by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val first = listState.firstVisibleItemIndex
+            val offset = listState.firstVisibleItemScrollOffset
+            val extra = if (offset > itemPx / 2) 1 else 0
+            (first + extra).coerceIn(0, values.lastIndex)
+        }
+    }
+    // 初次挂载：把选中项滚到正中
+    LaunchedEffect(Unit) {
+        val target = values.indexOf(selected)
+        if (target > 0) listState.scrollToItem(target)
+    }
+    // 选中变化上报
+    LaunchedEffect(index) {
+        val v = values.getOrNull(index)
+        if (v != null && v != selected) onSelect(v)
+    }
+    Box(
+        modifier
+            .height(with(density) { (windowPx / density.density).dp })
+            .clip(RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 选中带（灰底比侧栏深一档）；贯通带由父级绘制时此处跳过
+        if (showBand) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(itemDp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.neutralBluish150)
+            )
+        }
+        LazyColumn(
+            state = listState,
+            flingBehavior = fling,
+            contentPadding = PaddingValues(vertical = with(density) { (padPx / density.density).dp }),
+            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(values) { value ->
+                val isSelected = value == values[index.coerceIn(0, values.lastIndex)]
+                val distance = kotlin.math.abs(values.indexOf(value) - index)
+                    .toFloat()
+                    .coerceAtMost(3.5f)
+                Box(
+                    Modifier
+                        .height(itemDp)
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            rotationX = distance * -10f
+                            alpha = (1f - distance * 0.13f).coerceAtLeast(0.45f)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "$value$suffix",
+                        fontSize = (DsTokens.fs16 * scale).sp,
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        color = if (isSelected) colors.textPrimary else DsTokens.Light.staticNeutralBluish400,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgreementPage(onOpen: (SettingsPage) -> Unit) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val sections = remember {
+        listOf(
+            "用户协议" to listOf(
+                "本应用是基于官方开源示例开发的非官方 DeepSeek 客户端，与深度求索公司无关联；「DeepSeek」名称仅作描述性使用。",
+                "本应用采用 BYOK（自带密钥）模式：你需要自行在 DeepSeek 开放平台申请并配置 API Key，应用不代登录、不自动创建密钥。",
+                "你通过本应用发送的内容由你的 API Key 直连官方接口处理，请遵守官方服务条款与适用法律，不得生成违法违规内容。",
+                "本应用按「现状」提供，开发者不对服务可用性与输出准确性作担保；使用产生的费用由你的账户自行承担。",
+            ),
+            "隐私政策" to listOf(
+                "本应用不收集、不上传任何个人信息；所有对话、附件与设置仅保存在你的设备本地。",
+                "API Key 仅保存在本机（可随时删除），不进日志、埋点、崩溃上报或归档分享。",
+                "应用不接入任何统计/分析 SDK，也不请求账号登录。",
+                "为让回答里的日期/星期准确，启动时会向 ipapi.co 查询一次所在时区（仅携带出口 IP，不含任何对话内容）；查询失败时使用设备时区。",
+                "使用「删除所有历史对话」或卸载应用后，本地数据将被清除且无法找回。",
+            ),
+            "第三方信息共享清单" to listOf(
+                "本应用不向任何第三方共享你的个人信息，无内嵌第三方统计或广告 SDK。",
+                "外部传输一：在你主动发送消息或上传附件时，由你的 API Key 直连 DeepSeek 开放平台接口传输必要的对话内容。",
+                "外部传输二：启动时向 ipapi.co 查询一次所在时区（仅出口 IP，不含对话内容），用于生成正确的日期/星期；失败则用设备时区。",
+            ),
+            "个人信息收集清单" to listOf(
+                "不收集：姓名、手机号、精确定位、设备标识符、广告标识符等信息。",
+                "仅本机保存（不上传）：API Key、会话与消息、附件、设置项（语言/主题/字号/用户名/头像/出生年月等）。",
+                "出生年月仅用于在本机计算未成年人模式，不会公开或上传。",
+            ),
+            "应用权限" to listOf(
+                "网络访问：直连 DeepSeek 开放平台接口（发送消息、上传附件、查询余额）；向 ipapi.co 查询时区。",
+                "本地存储：保存会话、附件与设置。",
+                "震动：操作反馈提示（可关闭）。",
+                "相机/相册：拍摄或选择图片作为附件（按需授权）。",
+                "麦克风：语音输入与朗读（按需授权）。",
+            ),
+        )
+    }
+    SettingsCard {
+        NavRow(label = "用户协议") { onOpen(SettingsPage.AgreementUser) }
+        NavRow(label = "隐私政策") { onOpen(SettingsPage.AgreementPrivacy) }
+        NavRow(label = "第三方信息共享清单") { onOpen(SettingsPage.AgreementShare) }
+        NavRow(label = "个人信息收集清单") { onOpen(SettingsPage.AgreementCollect) }
+        NavRow(label = "应用权限") { onOpen(SettingsPage.AgreementPerms) }
+    }
+}
+
+/** 协议子页：用户协议/隐私政策用 DeepSeek 官方全文（raw 内置），其余为本产品自撰。 */
+@Composable
+private fun LegalPage(page: SettingsPage) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val paragraphs = remember(page) {
+        when (page) {
+            SettingsPage.AgreementUser, SettingsPage.AgreementPrivacy -> {
+                val res = if (page == SettingsPage.AgreementUser)
+                    io.github.citynanflower.deepseekchat.R.raw.agreement_user
+                else io.github.citynanflower.deepseekchat.R.raw.agreement_privacy
+                context.resources.openRawResource(res).bufferedReader().use { it.readText() }
+                    .split("\n\n").filter { it.isNotBlank() }
+            }
+            SettingsPage.AgreementShare -> listOf(
+                "本应用不向任何第三方共享你的个人信息，无内嵌第三方统计或广告 SDK。",
+                "外部传输一：在你主动发送消息或上传附件时，由你的 API Key 直连 DeepSeek 开放平台接口传输必要的对话内容。",
+                "外部传输二：启动时向 ipapi.co 查询一次所在时区（仅出口 IP，不含对话内容），用于生成正确的日期/星期；失败则用设备时区。",
+                "查询余额、查询用量与充值等操作仅在你点击时打开官方开放平台页面。",
+            )
+            SettingsPage.AgreementCollect -> listOf(
+                "不收集：姓名、手机号、精确定位、设备标识符、广告标识符等信息。",
+                "仅本机保存（不上传）：API Key、会话与消息、附件、设置项（语言/主题/字号/用户名/头像/出生年月等）。",
+                "出生年月仅用于在本机计算未成年人模式，不会公开或上传。",
+            )
+            else -> listOf(
+                "网络访问：直连 DeepSeek 开放平台接口（发送消息、上传附件、查询余额）；向 ipapi.co 查询时区。",
+                "本地存储：保存会话、附件与设置。",
+                "震动：操作反馈提示（可关闭）。",
+                "相机/相册：拍摄或选择图片作为附件（按需授权）。",
+                "麦克风：语音输入与朗读（按需授权）。",
+            )
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+    ) {
+        paragraphs.forEach { para ->
+            Text(
+                para,
+                fontSize = (15 * scale).sp,
+                lineHeight = (24 * scale).sp,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -414,30 +1143,69 @@ private fun DataPage(
     vm: ChatViewModel,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    pendingImportName: String? = null,
+    onConfirmImport: () -> Unit = {},
+    onCancelImport: () -> Unit = {},
+    onOpen: (SettingsPage) -> Unit,
 ) {
-    var confirmImport by remember { mutableStateOf(false) }
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
     var confirmDelete by remember { mutableStateOf(false) }
-    DSCard {
-        NavRow(DsIcons.browse, "导入历史对话") { confirmImport = true }
-        DSDivider()
-        NavRow(DsIcons.textSelect, "导出历史对话") { onExport() }
-        DSDivider()
-        NavRow(DsIcons.trash, "删除历史对话", danger = true) { confirmDelete = true }
+    // 导出选择器 = 弹窗（与 Web ExportPicker 一致：搜索会话 + 全选）
+    var exportOpen by remember { mutableStateOf(false) }
+    var pendingExportIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    val exportSelectedLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        uri?.let { vm.exportSessions(pendingExportIds, it) }
+    }
+
+    // 官方数据管理：每行独立卡片、无图标、删除行无箭头、卡距 28dp
+    SettingsCard {
+        NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("导入历史对话")) { onImport() }
+    }
+    Spacer(Modifier.height(28.dp))
+    SettingsCard {
+        NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("导出历史对话")) { exportOpen = true }
+    }
+    Spacer(Modifier.height(28.dp))
+    SettingsCard {
+        NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("我分享过的对话")) { onOpen(SettingsPage.Shared) }
+    }
+    Spacer(Modifier.height(28.dp))
+    SettingsCard {
+        NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("删除所有历史对话"), danger = true, showChevron = false) { confirmDelete = true }
     }
     Spacer(Modifier.height(10.dp))
     Text(
-        "导入会覆盖全部本地对话和附件；导出为 Portable v3 ZIP，不含 API Key。",
-        style = DsCaptionTextStyle(),
-        color = LocalDeepSeekColors.current.textTertiary,
+        "导入会合并本地对话；导出 ZIP 不含 API Key。",
+        fontSize = (DsTokens.fs13 * scale).sp,
+        lineHeight = (20 * scale).sp,
+        color = colors.textTertiary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
-    if (confirmImport) {
+    if (exportOpen) {
+        ExportSessionsDialog(
+            sessions = state.sessions,
+            onExportAll = {
+                exportOpen = false
+                onExport()
+            },
+            onExportSelected = { ids ->
+                exportOpen = false
+                pendingExportIds = ids
+                exportSelectedLauncher.launch("deepseek_chatbot_selected.zip")
+            },
+            onDismiss = { exportOpen = false },
+        )
+    }
+    if (pendingImportName != null) {
         ConfirmDialog(
             title = "确认导入历史对话？",
-            body = "上传的历史对话会覆盖当前所有对话记录，是否确认导入？",
+            body = "将导入「$pendingImportName」，与当前对话合并，是否继续？",
             confirm = "确认导入",
-            onConfirm = { confirmImport = false; onImport() },
-            onDismiss = { confirmImport = false },
+            onConfirm = onConfirmImport,
+            onDismiss = onCancelImport,
         )
     }
     if (confirmDelete) {
@@ -452,58 +1220,453 @@ private fun DataPage(
     }
 }
 
+/** 导出历史对话弹窗：搜索 + 全选 + 会话多选，底部导出全部/导出所选（对齐 Web ExportPicker） */
+@Composable
+private fun ExportSessionsDialog(
+    sessions: List<SessionSummary>,
+    onExportAll: () -> Unit,
+    onExportSelected: (List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    var needle by remember { mutableStateOf("") }
+    val selectedIds = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val visible = visibleSessions(sessions, needle)
+    val allSelected = visible.isNotEmpty() && visible.all { selectedIds.contains(it.id) }
+
+    DSDialog(
+        title = "导出历史对话",
+        onDismiss = onDismiss,
+        content = {
+            Column(Modifier.fillMaxWidth()) {
+                // 搜索会话
+                BasicTextField(
+                    value = needle,
+                    onValueChange = { needle = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = (DsTokens.fs15 * scale).sp,
+                        color = colors.textPrimary,
+                    ),
+                    cursorBrush = SolidColor(colors.brand),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(19.dp))
+                        .background(colors.codeBackground)
+                        .padding(horizontal = 12.dp),
+                    decorationBox = { inner ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = DsIcons.search,
+                                contentDescription = null,
+                                tint = colors.textTertiary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (needle.isEmpty()) {
+                                    Text("搜索会话", fontSize = (DsTokens.fs15 * scale).sp, color = colors.textTertiary)
+                                }
+                                inner()
+                            }
+                        }
+                    },
+                )
+                Spacer(Modifier.height(10.dp))
+                // 全选 / 取消全选
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            if (allSelected) {
+                                selectedIds.clear()
+                            } else {
+                                selectedIds.clear()
+                                selectedIds.addAll(visible.map { it.id })
+                            }
+                        }
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CheckBox(allSelected)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (allSelected) "取消全选" else "全选",
+                        fontSize = (DsTokens.fs15 * scale).sp,
+                        color = colors.textSecondary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "已选 ${selectedIds.size} 项",
+                        fontSize = (DsTokens.fs13 * scale).sp,
+                        color = colors.textTertiary,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                // 会话列表：限高滚动，避免弹窗超出屏幕
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (visible.isEmpty()) {
+                        Text(
+                            if (needle.isBlank()) "还没有历史对话" else "没有匹配的会话",
+                            fontSize = (DsTokens.fs14 * scale).sp,
+                            color = colors.textTertiary,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    visible.forEach { session ->
+                        val on = selectedIds.contains(session.id)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    if (on) selectedIds.remove(session.id) else selectedIds.add(session.id)
+                                }
+                                .padding(vertical = 9.dp, horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CheckBox(on)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                session.title.ifBlank { "新对话" },
+                                fontSize = (DsTokens.fs15 * scale).sp,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        footer = {
+            DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("取消"), style = DsButtonStyle.Outlined, onClick = onDismiss)
+            DsButton("导出全部", onClick = onExportAll)
+            DsButton(
+                "导出所选",
+                enabled = selectedIds.isNotEmpty(),
+                onClick = { onExportSelected(selectedIds.toList()) },
+            )
+        },
+    )
+}
+
+private fun visibleSessions(sessions: List<SessionSummary>, needle: String) =
+    if (needle.isBlank()) {
+        sessions
+    } else {
+        sessions.filter { it.title.lowercase().contains(needle.trim().lowercase()) }
+    }
+
+@Composable
+private fun CheckBox(on: Boolean) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    Box(
+        Modifier
+            .size((18 * LocalIconScale.current).dp)
+            .clip(CircleShape)
+            .background(if (on) colors.brand else Color.Transparent)
+            .border(1.5.dp, if (on) colors.brand else colors.textCaption, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) {
+            Icon(DsIcons.check, contentDescription = null, tint = Color.White, modifier = Modifier.size((10 * LocalIconScale.current).dp))
+        }
+    }
+}
+
+@Composable
+private fun SharedSessionsPage(
+    records: List<io.github.citynanflower.deepseekchat.data.SharedRecord>,
+    onOpen: (String, String?) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val english = io.github.citynanflower.deepseekchat.ui.i18n.AppLanguage.english
+    if (records.isEmpty()) {
+        SettingsCard {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(
+                    "还没有分享过的对话",
+                    fontSize = (DsTokens.fs14 * scale).sp,
+                    lineHeight = (22 * scale).sp,
+                    color = colors.textTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 10.dp),
+                )
+                Text(
+                    "分享过的对话会出现在这里。",
+                    fontSize = (DsTokens.fs12 * scale).sp,
+                    lineHeight = (18 * scale).sp,
+                    color = colors.textTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp, start = 10.dp, end = 10.dp),
+                )
+            }
+        }
+    } else {
+        SettingsCard {
+            records.forEachIndexed { index, record ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(record.sessionId, record.anchorMessageId) }
+                        .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.codeBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = if (record.format == "image") DsIcons.image else DsIcons.download,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        androidx.compose.material3.Text(
+                            record.title.ifBlank { io.github.citynanflower.deepseekchat.ui.i18n.tr("新对话") },
+                            fontSize = (15 * scale).sp,
+                            lineHeight = (22 * scale).sp,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val time = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                            .format(java.util.Date(record.sharedAt))
+                        val formatLabel = if (record.format == "image") {
+                            io.github.citynanflower.deepseekchat.ui.i18n.tr("图片")
+                        } else {
+                            "Markdown"
+                        }
+                        val groupsText = if (english) {
+                            "${record.groups} " + if (record.groups == 1) "group" else "groups"
+                        } else {
+                            "${record.groups} 组"
+                        }
+                        Text(
+                            "$formatLabel · $groupsText · $time",
+                            fontSize = (12 * scale).sp,
+                            lineHeight = (18 * scale).sp,
+                            color = colors.textTertiary,
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onDelete(record.sessionId) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = DsIcons.trash,
+                            contentDescription = io.github.citynanflower.deepseekchat.ui.i18n.tr("删除记录"),
+                            tint = colors.textTertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (index < records.lastIndex) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 58.dp, end = 12.dp)
+                            .height(0.5.dp)
+                            .background(colors.border),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "仅记录本机分享历史。",
+            fontSize = (DsTokens.fs12 * scale).sp,
+            lineHeight = (18 * scale).sp,
+            color = colors.textTertiary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun UpdateDialog(onDismiss: () -> Unit) {
+    val colors = LocalDeepSeekColors.current
+    val uriHandler = LocalUriHandler.current
+    DSDialog(
+        title = "发现新版本",
+        onDismiss = onDismiss,
+        content = {
+            Column {
+                Text(
+                    "最新版本：$LATEST_APP_VERSION($APP_VERSION_CODE)",
+                    fontSize = (DsTokens.fs16 * LocalFontScale.current).sp,
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "本次更新包含稳定性改进与界面细节优化。",
+                    style = DsCaptionTextStyle(),
+                    color = colors.textSecondary,
+                )
+            }
+        },
+        footer = {
+            DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("取消"), style = DsButtonStyle.Outlined, onClick = onDismiss)
+            DsButton("前往下载", onClick = {
+                runCatching {
+                    uriHandler.openUri("https://github.com/citynanflower/deepseek-chatbot/releases/latest")
+                }
+                onDismiss()
+            })
+        },
+    )
+}
+
 @Composable
 private fun FontSizePage(state: ChatUiState, vm: ChatViewModel) {
     val colors = LocalDeepSeekColors.current
-    val scales = io.github.citynanflower.deepseekchat.data.SettingsStore.FONT_SCALES
-    var index by remember {
-        mutableStateOf(
-            scales.indexOfFirst { kotlin.math.abs(it - state.settings.fontSizeScale) < 0.01f }
-                .takeIf { it >= 0 } ?: 2
-        )
-    }
-    Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(20.dp))
-        Text("预览文字大小", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-        Spacer(Modifier.height(10.dp))
+    val scale = LocalFontScale.current
+    val iconScale = io.github.citynanflower.deepseekchat.ui.LocalIconScale.current
+    val isDark = io.github.citynanflower.deepseekchat.ui.LocalIsDark.current
+    val store = io.github.citynanflower.deepseekchat.data.SettingsStore
+    val levels = store.FONT_LEVELS
+    val follow = state.settings.fontSizeFollowSystem
+    // 跟随系统时档位 = 系统字号映射档（滑杆跳档）；预览文字取主题层生效比例 → 开关跟随不跳字
+    val sysFontScale = androidx.compose.ui.platform.LocalConfiguration.current.fontScale
+    val level = if (follow) store.systemFontLevel(sysFontScale) else state.settings.fontSizeLevel
+    val index = levels.indexOf(level).coerceIn(0, levels.lastIndex)
+    val stdIndex = levels.indexOf(store.STANDARD_FONT_LEVEL).coerceAtLeast(0)
+    val effective = scale
+    Column(Modifier.fillMaxSize()) {
+        // 预览区（官方 q17/uj1）：用户气泡(右下小尾) + 两条助手纯文本，17sp/26sp
+        Column(Modifier.fillMaxWidth().padding(top = 53.dp)) {
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 15.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    Modifier
+                        .widthIn(max = maxWidth * 0.85f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (isDark) Color(0xFF333333) else Color(0xFFEDF3FE))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        "预览文字大小",
+                        fontSize = (17 * effective).sp,
+                        lineHeight = (26 * effective).sp,
+                        color = colors.textPrimary,
+                    )
+                }
+            }
+            Text(
+                "拖动滑块调整字号。",
+                fontSize = (17 * effective).sp,
+                lineHeight = (26 * effective).sp,
+                color = colors.textPrimary,
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 27.dp),
+            )
+            Text(
+                "如果在使用过程中存在问题或建议，可反馈给我们。",
+                fontSize = (17 * effective).sp,
+                lineHeight = (26 * effective).sp,
+                color = colors.textPrimary,
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 27.dp),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        // 贴底面板（官方 pn6/bu2）：仅上方两角 16dp、白底(深#292929)、padding 16/20/16/16
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.codeBackground)
-                .padding(16.dp)
+                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                .background(colors.surface)
+                .padding(start = 24.dp, top = 12.dp, end = 15.dp, bottom = 36.dp),
         ) {
-            Text(
-                "你可以拖动滑块来调整字体大小。",
-                fontSize = (16 * scales[index]).sp,
-                color = colors.textPrimary,
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "跟随系统",
+                    fontSize = (16 * scale).sp,
+                    lineHeight = (24 * scale).sp,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                DSSwitch(on = follow, onChange = vm::setFontSizeFollowSystem)
+            }
+            Spacer(Modifier.height(14.dp))
+            // 两端 A = 官方矢量 16×26dp（随图标比例缩放）；「标准」固定标签钉在标准刻度上方、可点重置
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_small),
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.height((26 * iconScale).dp).aspectRatio(16f / 26f),
+                    )
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_large),
+                        contentDescription = null,
+                        tint = colors.textPrimary,
+                        modifier = Modifier.height((26 * iconScale).dp).aspectRatio(16f / 26f),
+                    )
+                }
+                Text(
+                    "标准",
+                    fontSize = (12 * scale).sp,
+                    lineHeight = (18 * scale).sp,
+                    color = colors.textTertiary,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = maxWidth * (stdIndex.toFloat() / (levels.size - 1).coerceAtLeast(1)))
+                        .graphicsLayer { translationX = -size.width / 2f }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            if (follow) vm.setFontSizeFollowSystem(false)
+                            vm.setFontSizeLevel(store.STANDARD_FONT_LEVEL)
+                        },
+                )
+            }
+            DsScaleSlider(
+                index = index,
+                count = levels.size,
+                onIndexChange = {
+                    // 跟随系统时拖动滑杆 = 自动脱离跟随（不锁死）
+                    if (follow) vm.setFontSizeFollowSystem(false)
+                    vm.setFontSizeLevel(levels[it])
+                },
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "如果在对话中遇到问题或有建议，欢迎随时告诉我。",
-                fontSize = (14 * scales[index]).sp,
-                color = colors.textSecondary,
-            )
-        }
-        Spacer(Modifier.height(20.dp))
-        Slider(
-            value = index.toFloat(),
-            onValueChange = {
-                index = it.toInt().coerceIn(0, scales.lastIndex)
-                vm.setFontSizeScale(scales[index])
-            },
-            valueRange = 0f..scales.lastIndex.toFloat(),
-            steps = scales.size - 2,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("小", style = DsCaptionTextStyle(), color = colors.textTertiary)
-            Text("标准", style = DsCaptionTextStyle(), color = colors.textTertiary)
-            Text("大", style = DsCaptionTextStyle(), color = colors.textTertiary)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("跟随系统", style = DsRowTextStyle(), color = colors.textPrimary, modifier = Modifier.weight(1f))
-            DSSwitch(on = state.settings.fontSizeFollowSystem, onChange = vm::setFontSizeFollowSystem)
         }
     }
 }
@@ -511,17 +1674,41 @@ private fun FontSizePage(state: ChatUiState, vm: ChatViewModel) {
 @Composable
 private fun PersonalizePage(state: ChatUiState, vm: ChatViewModel, onPresets: () -> Unit) {
     val colors = LocalDeepSeekColors.current
-    DSCard {
-        SwitchRow("思考内容自动折叠", state.settings.thinkingAutoCollapse, vm::setThinkingAutoCollapse)
-        DSDivider()
-        SwitchRow("自动整理记忆", state.settings.autoMemory, vm::setAutoMemory)
-        DSDivider()
-        NavRow(DsIcons.sliders, "预设管理") { onPresets() }
+
+    // 个性化：通用 / 创作 两组（§20.5），组内单卡、卡距 28dp
+    Text(
+        io.github.citynanflower.deepseekchat.ui.i18n.tr("通用"),
+        fontSize = (DsTokens.fs13 * LocalFontScale.current).sp,
+        lineHeight = (20 * LocalFontScale.current).sp,
+        color = colors.textTertiary,
+        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+    )
+    SettingsCard {
+        SwitchRow(io.github.citynanflower.deepseekchat.ui.i18n.tr("思考内容自动折叠"), state.settings.thinkingAutoCollapse, vm::setThinkingAutoCollapse)
     }
-    DSSectionLabel("默认模式")
-    DSCard {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModeId.entries.forEach { mode ->
+    Text(
+        "思考结束后自动折叠",
+        fontSize = (DsTokens.fs13 * LocalFontScale.current).sp,
+        lineHeight = (20 * LocalFontScale.current).sp,
+        color = colors.textTertiary,
+        modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+    )
+    Spacer(Modifier.height(28.dp))
+    SettingsCard {
+        SwitchRow(io.github.citynanflower.deepseekchat.ui.i18n.tr("开启模式选择"), state.settings.showModeSelector, vm::setShowModeSelector)
+    }
+    if (!state.settings.showModeSelector) {
+        Spacer(Modifier.height(28.dp))
+        Text(
+            "选择你的默认模式",
+            fontSize = (DsTokens.fs13 * LocalFontScale.current).sp,
+            lineHeight = (20 * LocalFontScale.current).sp,
+            color = colors.textTertiary,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+        )
+        SettingsCard {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ModeId.entries.forEach { mode ->
                 val selected = state.settings.defaultMode == mode.wire
                 Box(
                     Modifier
@@ -541,167 +1728,142 @@ private fun PersonalizePage(state: ChatUiState, vm: ChatViewModel, onPresets: ()
                 }
             }
         }
-        DSDivider()
-        SwitchRow("开启模式选择", state.settings.showModeSelector, vm::setShowModeSelector)
     }
-    DSSectionLabel("创作模型档")
-    DSCard {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CreateTier.entries.forEach { tier ->
-                val selected = state.settings.createModelTier == tier.wire
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colors.brandSoft else colors.codeBackground)
-                        .clickable { vm.setCreateModelTier(tier) }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        tier.label,
-                        style = DsRowTextStyle(),
-                        color = if (selected) colors.brand else colors.textSecondary,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                }
+    }
+    Spacer(Modifier.height(28.dp))
+    Text(
+        io.github.citynanflower.deepseekchat.ui.i18n.tr("创作"),
+        fontSize = (DsTokens.fs13 * LocalFontScale.current).sp,
+        lineHeight = (20 * LocalFontScale.current).sp,
+        color = colors.textTertiary,
+        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+    )
+    // 创作模式温度：从输入区工具条移到个性化，全局生效（预设/体裁仍留在输入区）
+    SettingsCard {
+        Column(Modifier.padding(start = 13.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsCardTitle(
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr("创作温度"),
+                    Modifier.weight(1f),
+                )
+                Text(
+                    String.format("%.2f", state.settings.createTemperature),
+                    fontSize = (DsTokens.fs14 * LocalFontScale.current).sp,
+                    color = colors.textSecondary,
+                )
             }
+            Spacer(Modifier.height(10.dp))
+            DsMiniSlider(
+                value = state.settings.createTemperature.toFloat(),
+                valueRange = 0.85f..1f,
+                onValueChange = { vm.setCreateTemperature(it.toDouble()) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
+    Text(
+        io.github.citynanflower.deepseekchat.ui.i18n.tr("仅在创作模式（非思考请求）生效，越高越发散。"),
+        fontSize = (DsTokens.fs13 * LocalFontScale.current).sp,
+        lineHeight = (20 * LocalFontScale.current).sp,
+        color = colors.textTertiary,
+        modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+    )
+    Spacer(Modifier.height(28.dp))
+    SettingsCard {
+        NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("预设管理")) { onPresets() }
+    }
+
 }
 
 @Composable
-private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
+private fun ContextPage(
+    state: ChatUiState,
+    vm: ChatViewModel,
+    onCurrentChatY: (Int) -> Unit = {},
+) {
     val colors = LocalDeepSeekColors.current
     val session = state.active
     var confirmClear by remember { mutableStateOf(false) }
-    DSCard {
-        SwitchRow("启用上下文管理器", state.settings.contextManagerEnabled, vm::setContextManagerEnabled)
-        DSDivider()
-        SwitchRow("自动整理记忆", state.settings.autoMemory, vm::setAutoMemory)
+    var tab by remember { mutableStateOf(0) }
+    val managerOn = state.settings.contextManagerEnabled
+
+    GroupLabel("上下文与记忆", first = true)
+    SettingsCard {
+        SwitchRow(io.github.citynanflower.deepseekchat.ui.i18n.tr("启用上下文与记忆"), managerOn, vm::setContextManagerEnabled)
+        SwitchRow(io.github.citynanflower.deepseekchat.ui.i18n.tr("自动整理记忆"), state.settings.autoMemory, vm::setAutoMemory)
     }
     Spacer(Modifier.height(10.dp))
     Text(
-        if (state.settings.contextManagerEnabled) {
-            "显示每条回答的 token 消耗与输入框上方的占用信息；开启预算裁剪和长期记忆注入。"
+        if (managerOn) {
+            "显示 Token 用量与上下文占用；按预算裁剪并注入长期记忆。"
         } else {
-            "已关闭：按完整历史发送，不注入长期记忆，也不显示 token 信息。"
+            "关闭后按完整历史发送，不显示用量。"
         },
-        style = DsCaptionTextStyle(),
+        fontSize = (DsTokens.fs13 * scaleOf()).sp,
+        lineHeight = (20 * scaleOf()).sp,
         color = colors.textTertiary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
-    DSSectionLabel("预算档位")
-    DSCard {
-        ContextBudgetId.entries.forEach { budget ->
-            val selected = state.settings.contextBudget == budget.wire
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { vm.setContextBudget(budget) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(budget.label, style = DsRowTextStyle(), color = colors.textPrimary)
-                    Text(budget.desc, style = DsCaptionTextStyle(), color = colors.textTertiary)
-                }
-                if (selected) SoftChip("当前", colors.brand)
-            }
-            if (budget != ContextBudgetId.entries.last()) DSDivider()
-        }
-    }
+
+    GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("预算档位"))
+    BudgetSection(state, vm)
     if (session == null) {
         Spacer(Modifier.height(16.dp))
         Text(
-            "打开一个对话后可使用上下文管理器",
-            style = MaterialTheme.typography.bodySmall,
+            "暂无当前对话",
+            fontSize = (DsTokens.fs13 * scaleOf()).sp,
             color = colors.textTertiary,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         return
     }
-    val usage = remember(session, state.settings.contextBudget, state.settings.contextManagerEnabled) {
-        analyzeSessionContext(session, ContextBudgetId.from(state.settings.contextBudget), state.settings.contextManagerEnabled)
+    val usage = remember(session, state.settings.contextBudget, managerOn) {
+        analyzeSessionContext(
+            session,
+            resolveContextBudget(state.settings.contextBudget, session.modeId),
+            managerOn,
+        )
     }
-    DSSectionLabel("当前对话")
-    DSCard {
-        Column(Modifier.padding(16.dp)) {
-            Text("上下文占用", style = DsRowTextStyle(), color = colors.textPrimary)
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(colors.codeBackground)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(usage.percent / 100f)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (usage.overSoftLimit) colors.danger else colors.brand)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "约 ${usage.contentTokens} / ${usage.limits.softLimit} tokens · 占用 ${usage.percent}%",
-                style = DsCaptionTextStyle(),
-                color = colors.textTertiary,
-            )
-            Text(
-                "系统与记忆 ${usage.systemTokens} · 对话 ${usage.plan.includedTokens} · 输出预留 ${usage.outputReserve}",
-                style = DsCaptionTextStyle(),
-                color = colors.textTertiary,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "${usage.plan.includedRounds} / ${usage.plan.totalRounds} 轮进入请求（上限 ${usage.limits.recentRounds} 轮）",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-            )
-            if (usage.plan.droppedRounds > 0) {
-                Text(
-                    "已裁掉最旧的 ${usage.plan.droppedRounds} 轮（约 ${usage.plan.totalTokens - usage.plan.includedTokens} tokens 未发送）",
-                    style = DsCaptionTextStyle(),
-                    color = colors.textTertiary,
-                )
-            }
-            usage.lastUsage?.let { last ->
-                Text(
-                    "上一轮：输入 ${last.inputTotal}（缓存命中 ${last.cacheReadInputTokens}）· 输出 ${last.outputTokens} · 合计 ${last.total} tok",
-                    style = DsCaptionTextStyle(),
-                    color = colors.textTertiary,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+    val priceModel = remember(session.modeId, session.createModel) {
+        resolveSessionProfile(session.modeId, session.createModel).model
+    }
+    // 冷却倒计时：每 10 秒刷新一次剩余时间（不触发 usage 重算）
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(session.id) {
+        while (true) {
+            kotlinx.coroutines.delay(10_000)
+            now = System.currentTimeMillis()
         }
-        DSDivider()
-        Column(Modifier.padding(16.dp)) {
-            Text("长期记忆", style = DsRowTextStyle(), color = colors.textPrimary)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                session.memory?.takeIf { it.isNotBlank() }
-                    ?: "尚未整理。整理后会把较早的对话压缩成摘要，跨会话保留要点；原始消息不会删除。",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (session.memory.isNullOrBlank()) colors.textTertiary else colors.textSecondary,
-                maxLines = 8,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = vm::compactContext, enabled = !state.streaming) { Text("整理上下文") }
-                if (!session.memory.isNullOrBlank()) {
-                    TextButton(onClick = { confirmClear = true }) { Text("清除记忆", color = colors.danger) }
-                }
-            }
-        }
+    }
+    val cooldown = remember(session, now) {
+        io.github.citynanflower.deepseekchat.context.memoryCooldownState(session, now)
+    }
+
+    Box(
+        Modifier.onGloballyPositioned {
+            onCurrentChatY(it.positionInWindow().y.toInt())
+        },
+    ) {
+        GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("当前对话"))
+    }
+    ContextTabs(selected = tab, onSelect = { tab = it })
+    Spacer(Modifier.height(10.dp))
+    if (tab == 0) {
+        OccupancyTab(session, usage, priceModel)
+    } else {
+        MemoryTab(
+            session = session,
+            cooldown = cooldown,
+            streaming = state.streaming,
+            autoMemory = state.settings.autoMemory,
+            onCompact = { vm.compactContext() },
+            onClear = { confirmClear = true },
+        )
     }
     Spacer(Modifier.height(10.dp))
     Text(
-        "token 为字符近似估算，以服务端返回的 usage 为准。",
-        style = DsCaptionTextStyle(),
+        "Token 为估算值，以服务端用量为准。",
+        fontSize = (DsTokens.fs13 * scaleOf()).sp,
         color = colors.textTertiary,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -717,78 +1879,520 @@ private fun ContextPage(state: ChatUiState, vm: ChatViewModel) {
     }
 }
 
+/** 预算档位：跟随模式（默认）+ 三档覆盖；管理器关闭时整块置灰并注明「开启后生效」。 */
 @Composable
-private fun AboutPage() {
+private fun BudgetSection(state: ChatUiState, vm: ChatViewModel) {
     val colors = LocalDeepSeekColors.current
-    val uriHandler = LocalUriHandler.current
-    Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(24.dp))
-        Icon(
-            painter = androidx.compose.ui.res.painterResource(io.github.citynanflower.deepseekchat.R.drawable.ic_whale),
-            contentDescription = null,
-            tint = colors.brand,
-            modifier = Modifier.size(64.dp),
+    val scale = scaleOf()
+    val managerOn = state.settings.contextManagerEnabled
+    val follow = budgetFollowsMode(state.settings.contextBudget)
+    val modeId = state.active?.modeId ?: "chat"
+    val effective = resolveContextBudget(state.settings.contextBudget, modeId)
+    var customOpen by remember { mutableStateOf(false) }
+    val modeLabel = when (modeId) {
+        "expert" -> io.github.citynanflower.deepseekchat.ui.i18n.tr("专家")
+        "create" -> io.github.citynanflower.deepseekchat.ui.i18n.tr("创作")
+        else -> io.github.citynanflower.deepseekchat.ui.i18n.tr("极速")
+    }
+    SettingsCard(Modifier.then(if (managerOn) Modifier else Modifier.alpha(0.45f))) {
+        BudgetRow(
+            title = "跟随模式",
+            desc = "极速 128K · 专家/创作 256K",
+            selected = follow,
+            enabled = managerOn,
+            value = if (follow) "$modeLabel ${kTokens(limitsFor(effective).softLimit)}" else null,
+            onClick = { vm.followContextBudget() },
         )
-        Spacer(Modifier.height(12.dp))
-        Text("DeepSeek ChatBot", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-        Text("版本 0.1.0", style = DsCaptionTextStyle(), color = colors.textTertiary)
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "本项目是基于官方开源示例的非官方客户端，与深度求索公司无关联；「DeepSeek」名称仅作描述性使用。所有请求由你的 API Key 直连官方接口，对话数据仅保存在本机。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textSecondary,
+        ContextBudgetId.entries.forEach { budget ->
+            BudgetRow(
+                title = budget.label,
+                desc = budget.desc,
+                selected = !follow && state.settings.contextBudget == budget.wire,
+                enabled = managerOn,
+                value = null,
+                onClick = { vm.setContextBudget(budget) },
+            )
+        }
+        BudgetRow(
+            title = io.github.citynanflower.deepseekchat.ui.i18n.tr("自定义"),
+            desc = io.github.citynanflower.deepseekchat.ui.i18n.tr("拖动选择 16K–512K"),
+            selected = state.settings.contextBudget == BUDGET_CUSTOM,
+            enabled = managerOn,
+            value = if (state.settings.contextBudget == BUDGET_CUSTOM) {
+                "${state.settings.contextBudgetCustomK}K"
+            } else {
+                null
+            },
+            onClick = { customOpen = true },
         )
-        Spacer(Modifier.height(16.dp))
-        TextButton(onClick = {
-            runCatching { uriHandler.openUri("https://github.com/citynanflower/deepseek-chatbot") }
-        }) { Text("GitHub 项目主页") }
+    }
+    if (customOpen) {
+        var k by remember { mutableStateOf(state.settings.contextBudgetCustomK.toFloat()) }
+        DSDialog(
+            title = io.github.citynanflower.deepseekchat.ui.i18n.tr("自定义上下文预算"),
+            onDismiss = { customOpen = false },
+            content = {
+                Text(
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr("上限 ${k.toInt()}K tokens（服务端硬窗口 1M）"),
+                    fontSize = (DsTokens.fs15 * scale).sp,
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.height(10.dp))
+                DsMiniSlider(
+                    value = k,
+                    valueRange = 16f..512f,
+                    onValueChange = { k = (it / 16f).toInt() * 16f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            footer = {
+                DsButton(text = "取消", style = DsButtonStyle.Outlined, onClick = { customOpen = false })
+                DsButton(text = "确定", onClick = {
+                    vm.setContextBudgetCustomK(k.toInt())
+                    customOpen = false
+                })
+            },
+        )
+    }
+    Text(
+        if (!managerOn) {
+            io.github.citynanflower.deepseekchat.ui.i18n.tr("开启后生效")
+        } else {
+            io.github.citynanflower.deepseekchat.ui.i18n.tr(
+                "当前生效：" +
+                    (if (follow) io.github.citynanflower.deepseekchat.ui.i18n.tr("跟随模式") + " · " else "") +
+                    "$modeLabel ${kTokens(limitsFor(effective).softLimit)}",
+            )
+        },
+        fontSize = (DsTokens.fs13 * scale).sp,
+        color = colors.textTertiary,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+    )
+}
+
+@Composable
+private fun BudgetRow(
+    title: String,
+    desc: String,
+    selected: Boolean,
+    enabled: Boolean,
+    value: String?,
+    onClick: () -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = scaleOf()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = (DsTokens.fs16 * scale).sp, color = colors.textPrimary)
+            Text(desc, fontSize = (DsTokens.fs13 * scale).sp, color = colors.textTertiary)
+        }
+        if (value != null) {
+            Text(
+                value,
+                fontSize = (DsTokens.fs13 * scale).sp,
+                color = colors.textTertiary,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
+        if (selected) SoftChip("当前", colors.brand)
     }
 }
+
+/** 「占用 / 记忆」两个 tab（§19.4、§25.3）。 */
+@Composable
+private fun ContextTabs(selected: Int, onSelect: (Int) -> Unit) {
+    val colors = LocalDeepSeekColors.current
+    val scale = scaleOf()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            // #FAFAFA 与页面底色几乎同色，分段控件看不出轨道：用略深的浅灰
+            .background(if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) Color(0xFF2C2C2E) else Color(0xFFEDEDF0))
+            .padding(3.dp),
+    ) {
+        listOf("占用", "记忆").forEachIndexed { index, label ->
+            val active = index == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(15.dp))
+                    .then(
+                        if (active) {
+                            Modifier.background(
+                                if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) {
+                                    Color(0xFF3A3A3C)
+                                } else {
+                                    Color.White
+                                }
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable { onSelect(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    fontSize = (DsTokens.fs14 * scale).sp,
+                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                    color = if (active) colors.textPrimary else colors.textTertiary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OccupancyTab(
+    session: io.github.citynanflower.deepseekchat.local.LocalSession,
+    usage: io.github.citynanflower.deepseekchat.context.ContextUsage,
+    priceModel: io.github.citynanflower.deepseekchat.api.ChatModel,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = scaleOf()
+    val approx = if (usage.measured) "" else "≈"
+    val barColor = when {
+        usage.percent >= 85 -> colors.danger
+        usage.percent >= 60 -> Color(0xFFE0A030)
+        else -> colors.brand
+    }
+    SettingsCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsCardTitle("上下文占用", Modifier.weight(1f))
+                Text(
+                    "${usage.percent}%",
+                    fontSize = (20 * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (usage.percent >= 85) colors.danger else colors.textPrimary,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(colors.codeBackground)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth((usage.percent / 100f).coerceIn(0f, 1f))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(barColor)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                io.github.citynanflower.deepseekchat.ui.i18n.tr("${approx}已用 ${kTokens(usage.contentTokens)} · 上限 ${kTokens(usage.limits.softLimit)}"),
+                fontSize = (DsTokens.fs13 * scale).sp,
+                color = colors.textTertiary,
+            )
+            Spacer(Modifier.height(10.dp))
+            InfoLine("系统与记忆", kTokens(usage.systemTokens))
+            InfoLine("工具定义", kTokens(usage.toolTokens))
+            InfoLine("对话", kTokens(usage.plan.includedTokens))
+            InfoLine("输出预留", kTokens(usage.outputReserve))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (usage.measured) {
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr("基于上一轮实测 + 本轮新增估算")
+                } else {
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr("本地估算（尚无服务端用量）")
+                },
+                fontSize = (12 * scale).sp,
+                lineHeight = (18 * scale).sp,
+                color = colors.textTertiary,
+            )
+            if (usage.plan.droppedRounds > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr(
+                        "共 ${usage.plan.totalRounds} 轮，已裁掉最旧 ${usage.plan.droppedRounds} 轮" +
+                            "（约 ${kTokens(usage.plan.totalTokens - usage.plan.includedTokens)} tokens 未发送）",
+                    ),
+                    fontSize = (12 * scale).sp,
+                    lineHeight = (18 * scale).sp,
+                    color = colors.textTertiary,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+    SettingsCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            CumulativeCostCard(
+                io.github.citynanflower.deepseekchat.data.UsagePricing.sessionCost(session, priceModel),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    val colors = LocalDeepSeekColors.current
+    val scale = scaleOf()
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(
+            io.github.citynanflower.deepseekchat.ui.i18n.tr(label),
+            fontSize = (DsTokens.fs13 * scale).sp,
+            color = colors.textSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(value, fontSize = (DsTokens.fs13 * scale).sp, color = colors.textSecondary)
+    }
+}
+
+@Composable
+private fun MemoryTab(
+    session: io.github.citynanflower.deepseekchat.local.LocalSession,
+    cooldown: io.github.citynanflower.deepseekchat.context.MemoryCooldownState,
+    streaming: Boolean,
+    autoMemory: Boolean,
+    onCompact: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = scaleOf()
+    val memory = session.memory?.trim().orEmpty()
+    val enabled = !streaming && !cooldown.blocked
+    val reason = when {
+        streaming -> io.github.citynanflower.deepseekchat.ui.i18n.tr("生成中，暂时不能整理。")
+        cooldown.blocked -> buildString {
+            append(cooldownText(cooldown))
+            if (cooldown.remainingRounds > 0) {
+                if (isNotEmpty()) append(" · ")
+                append(io.github.citynanflower.deepseekchat.ui.i18n.tr("还需 ${cooldown.remainingRounds} 轮"))
+            }
+        }
+        else -> null
+    }
+    SettingsCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsCardTitle("长期记忆", Modifier.weight(1f))
+                Text(
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr("${memory.length} 字"),
+                    fontSize = (DsTokens.fs13 * scale).sp,
+                    color = colors.textTertiary,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                buildString {
+                    append(if (autoMemory) io.github.citynanflower.deepseekchat.ui.i18n.tr("自动整理已开启") else io.github.citynanflower.deepseekchat.ui.i18n.tr("自动整理已关闭"))
+                    session.memoryUpdatedAt?.let { at ->
+                        append(io.github.citynanflower.deepseekchat.ui.i18n.tr(" · 最近整理 "))
+                        append(relativeTime(at))
+                    }
+                },
+                fontSize = (12 * scale).sp,
+                lineHeight = (18 * scale).sp,
+                color = colors.textTertiary,
+            )
+            Spacer(Modifier.height(8.dp))
+            if (memory.isNotEmpty()) {
+                // 浅灰底圆角文本框；过长时限高内部滚动，不把页面撑长
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.codeBackground)
+                        .verticalScroll(rememberScrollState())
+                        .blockParentScroll()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        memory,
+                        fontSize = (DsTokens.fs14 * scale).sp,
+                        lineHeight = (22 * scale).sp,
+                        color = colors.textSecondary,
+                    )
+                }
+            } else {
+                Text(
+                    "尚未整理。整理只生成摘要，原始消息保留。",
+                    fontSize = (DsTokens.fs14 * scale).sp,
+                    lineHeight = (22 * scale).sp,
+                    color = colors.textTertiary,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            // 「立即整理」独占记忆 tab 的主按钮：开启感明确、防误触（§19.4）
+            DsButton(
+                text = "立即整理",
+                onClick = onCompact,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (reason != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    reason,
+                    fontSize = (12 * scale).sp,
+                    lineHeight = (18 * scale).sp,
+                    color = colors.textTertiary,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "整理会产生一次摘要请求并计入消耗。",
+                fontSize = (12 * scale).sp,
+                lineHeight = (18 * scale).sp,
+                color = colors.textTertiary,
+            )
+            if (memory.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(colors.border),
+                )
+                Text(
+                    "清除记忆",
+                    fontSize = (DsTokens.fs15 * scale).sp,
+                    lineHeight = (22 * scale).sp,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = onClear,
+                        )
+                        .padding(vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun cooldownText(state: io.github.citynanflower.deepseekchat.context.MemoryCooldownState): String {
+    if (state.remainingMs <= 0) return ""
+    val totalSeconds = (state.remainingMs + 999) / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return io.github.citynanflower.deepseekchat.ui.i18n.tr(if (minutes > 0) "${minutes} 分 ${seconds} 秒后可整理" else "${seconds} 秒后可整理")
+}
+
+private fun relativeTime(at: Long): String {
+    val delta = (System.currentTimeMillis() - at).coerceAtLeast(0)
+    val minutes = delta / 60_000
+    return io.github.citynanflower.deepseekchat.ui.i18n.tr(
+        when {
+            minutes < 1 -> "刚刚"
+            minutes < 60 -> "${minutes} 分钟前"
+            minutes < 24 * 60 -> "${minutes / 60} 小时前"
+            else -> "${minutes / (24 * 60)} 天前"
+        },
+    )
+}
+
+/** 整数 K 显示：32K / 34.2K / 812。 */
+private fun kTokens(value: Int): String {
+    if (value < 1000) return value.toString()
+    val k = value / 1000.0
+    return if (kotlin.math.abs(k - kotlin.math.round(k)) < 0.05) {
+        "${kotlin.math.round(k).toInt()}K"
+    } else {
+        String.format(java.util.Locale.US, "%.1fK", k)
+    }
+}
+@Composable
+private fun scaleOf(): Float = LocalFontScale.current
 
 @Composable
 private fun PresetsPage(state: ChatUiState, vm: ChatViewModel) {
     val colors = LocalDeepSeekColors.current
     var editing by remember { mutableStateOf<LocalPreset?>(null) }
+    var viewing by remember { mutableStateOf<LocalPreset?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<LocalPreset?>(null) }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "内置「大肥鱼」+ 自建创作预设",
-            style = DsCaptionTextStyle(),
+            fontSize = (DsTokens.fs13 * LocalFontScale.current).sp,
             color = colors.textTertiary,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { creating = true }) {
-            Icon(DsIcons.plusCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("新建预设")
-        }
+        DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("新建预设"), onClick = { creating = true })
     }
     Spacer(Modifier.height(8.dp))
+    var menuPreset by remember { mutableStateOf<LocalPreset?>(null) }
+    // 每张预设卡片的窗口坐标中心：长按操作菜单贴着被按的卡片弹出（不再固定在屏幕底部）
+    // 预设行的窗口 bounds：菜单要贴在行下方（放不下翻到上方），不能停在按压点附近
+    val presetRects = remember { androidx.compose.runtime.mutableStateMapOf<String?, androidx.compose.ui.geometry.Rect>() }
     state.presets.forEach { preset ->
-        DSCard(Modifier.padding(bottom = 8.dp)) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 统一的按住阈值：预设行与会话行同一套长按口径（§24.7）
+        val presetInteraction = remember { MutableInteractionSource() }
+        SettingsCard(Modifier.padding(bottom = 8.dp)) {
+            Row(
+                Modifier
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .onGloballyPositioned { coords ->
+                        presetRects[preset.id] = coords.boundsInWindow()
+                    }
+                    .longPressRow(
+                        interactionSource = presetInteraction,
+                        // 点击 = 查看（只读）；编辑只走右侧编辑键/长按菜单
+                        onClick = { viewing = preset },
+                        onLongPress = { menuPreset = preset },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(preset.name, style = DsRowTextStyle(), color = colors.textPrimary)
+                        androidx.compose.material3.Text(preset.name, fontSize = (16 * LocalFontScale.current).sp, lineHeight = (24 * LocalFontScale.current).sp, color = colors.textPrimary)
                         if (preset.id == io.github.citynanflower.deepseekchat.chat.BUILTIN_PRESET_ID) {
                             Spacer(Modifier.width(6.dp))
                             SoftChip("内置", colors.brand)
                         }
                     }
-                    Text(
+                    androidx.compose.material3.Text(
                         preset.system.take(60).replace('\n', ' '),
-                        style = DsCaptionTextStyle(),
+                        fontSize = (DsTokens.fs13 * LocalFontScale.current).sp,
                         color = colors.textTertiary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(onClick = { editing = preset }) { Text("编辑") }
-                if (preset.id != io.github.citynanflower.deepseekchat.chat.BUILTIN_PRESET_ID) {
-                    TextButton(onClick = { deleting = preset }) { Text("删除", color = colors.danger) }
-                }
+                DSIconButton(
+                    icon = DsIcons.edit,
+                    contentDescription = "编辑",
+                    onClick = { editing = preset },
+                    size = 32.dp,
+                    iconSize = 18.dp,
+                    tint = colors.textSecondary,
+                )
+            }
+        }
+    }
+    menuPreset?.let { preset ->
+        DsMenu(
+            expanded = true,
+            onDismiss = { menuPreset = null },
+            anchor = presetRects[preset.id],
+            offset = androidx.compose.ui.unit.DpOffset(x = 0.dp, y = 6.dp),
+        ) {
+            DsActionMenuItem(io.github.citynanflower.deepseekchat.ui.i18n.tr("编辑"), icon = DsIcons.edit, onClick = { editing = preset; menuPreset = null })
+            if (preset.id != io.github.citynanflower.deepseekchat.chat.BUILTIN_PRESET_ID) {
+                DsActionMenuItem(io.github.citynanflower.deepseekchat.ui.i18n.tr("删除"), icon = DsIcons.trash, danger = true, divider = true, onClick = { deleting = preset; menuPreset = null })
             }
         }
     }
@@ -803,9 +2407,19 @@ private fun PresetsPage(state: ChatUiState, vm: ChatViewModel) {
             },
         )
     }
+    viewing?.let { preset ->
+        PresetViewDialog(
+            preset = preset,
+            onDismiss = { viewing = null },
+            onEdit = {
+                viewing = null
+                editing = preset
+            },
+        )
+    }
     deleting?.let { preset ->
         ConfirmDialog(
-            title = "删除预设",
+            title = io.github.citynanflower.deepseekchat.ui.i18n.tr("删除预设"),
             body = "确定删除预设「${preset.name}」？删除后不影响已有会话。",
             confirm = "删除",
             danger = true,
@@ -815,48 +2429,97 @@ private fun PresetsPage(state: ChatUiState, vm: ChatViewModel) {
     }
 }
 
+/**
+ * 预设查看（只读）：点击预设卡片进入。描述很长时在灰色圆角框内滚动，
+ * 弹窗整体高度受限（DSDialog 78% 屏高），不会被内容拉长。
+ */
+@Composable
+private fun PresetViewDialog(
+    preset: LocalPreset,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    DSDialog(
+        title = preset.name,
+        onDismiss = onDismiss,
+        content = {
+            Column {
+                Text(
+                    io.github.citynanflower.deepseekchat.ui.i18n.tr("预设描述"),
+                    fontSize = (DsTokens.fs12 * LocalFontScale.current).sp,
+                    color = colors.textTertiary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 340.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.codeBackground)
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                ) {
+                    androidx.compose.material3.Text(
+                        preset.system,
+                        fontSize = (14 * LocalFontScale.current).sp,
+                        lineHeight = 22.sp,
+                        color = colors.textPrimary,
+                    )
+                }
+            }
+        },
+        footer = {
+            DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("关闭"), style = DsButtonStyle.Outlined, onClick = onDismiss)
+            DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("编辑"), onClick = onEdit)
+        },
+    )
+}
+
 @Composable
 private fun PresetEditDialog(
     preset: LocalPreset?,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit,
 ) {
+    val colors = LocalDeepSeekColors.current
     var name by remember { mutableStateOf(preset?.name.orEmpty()) }
     var system by remember { mutableStateOf(preset?.system.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (preset == null) "新建预设" else "编辑预设") },
-        text = {
+    DSDialog(
+        title = if (preset == null) io.github.citynanflower.deepseekchat.ui.i18n.tr("新建预设") else io.github.citynanflower.deepseekchat.ui.i18n.tr("编辑预设"),
+        onDismiss = onDismiss,
+        content = {
             Column {
                 BasicTextField(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = LocalDeepSeekColors.current.textPrimary),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(LocalDeepSeekColors.current.codeBackground)
+                        .background(colors.codeBackground)
                         .padding(12.dp),
                     decorationBox = { inner ->
                         Box {
                             if (name.isEmpty()) {
-                                Text("预设名称", style = DsRowTextStyle(), color = LocalDeepSeekColors.current.textTertiary)
+                                Text(io.github.citynanflower.deepseekchat.ui.i18n.tr("预设名称"), style = DsRowTextStyle(), color = colors.textTertiary)
                             }
                             inner()
                         }
                     },
                 )
                 Spacer(Modifier.height(10.dp))
+                // 描述限高 + 内部滚动：长文本不会把弹窗撑出屏幕
                 BasicTextField(
                     value = system,
                     onValueChange = { system = it },
-                    textStyle = MaterialTheme.typography.bodySmall.copy(color = LocalDeepSeekColors.current.textPrimary),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 160.dp)
+                        .heightIn(min = 160.dp, max = 280.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(LocalDeepSeekColors.current.codeBackground)
+                        .background(colors.codeBackground)
                         .padding(12.dp),
                     decorationBox = { inner ->
                         Box {
@@ -864,7 +2527,7 @@ private fun PresetEditDialog(
                                 Text(
                                     "描述 AI 的人设、写作风格与禁忌……",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = LocalDeepSeekColors.current.textTertiary,
+                                    color = colors.textTertiary,
                                 )
                             }
                             inner()
@@ -873,12 +2536,14 @@ private fun PresetEditDialog(
                 )
             }
         },
-        confirmButton = {
-            TextButton(onClick = { onSave(name, system) }, enabled = name.isNotBlank() && system.isNotBlank()) {
-                Text("保存")
-            }
+        footer = {
+            DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("取消"), style = DsButtonStyle.Outlined, onClick = onDismiss)
+            DsButton(
+                io.github.citynanflower.deepseekchat.ui.i18n.tr("保存"),
+                enabled = name.isNotBlank() && system.isNotBlank(),
+                onClick = { onSave(name, system) },
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }
 
@@ -886,103 +2551,726 @@ private fun PresetEditDialog(
 // 通用设置组件
 // ---------------------------------------------------------------------------
 
+/** 设置行：40dp 高；icon 可空（未成年人模式无图标）；label fs15/值 fs15 */
+/** 字体大小图标：官方 ic_font_size_small + ic_font_size_large 双矢量并排（18dp 高、底对齐、2dp 隙）。 */
 @Composable
-private fun NavRow(
-    icon: androidx.compose.ui.graphics.painter.Painter,
-    label: String,
-    value: String? = null,
-    danger: Boolean = false,
-    onClick: () -> Unit,
-) {
-    DSRow(icon = icon, label = label, value = value, danger = danger, onClick = onClick) {
+private fun FontAAIcon(modifier: Modifier = Modifier) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    Row(
+        modifier.size((24 * LocalIconScale.current).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy((-2).dp),
+    ) {
         Icon(
-            DsIcons.chevronRight,
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_small),
             contentDescription = null,
-            tint = LocalDeepSeekColors.current.textTertiary,
-            modifier = Modifier.size(18.dp),
+            tint = colors.textPrimary,
+            modifier = Modifier.height((16 * LocalIconScale.current).dp).aspectRatio(16f / 26f),
+        )
+        Icon(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_large),
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.height((22 * LocalIconScale.current).dp).aspectRatio(16f / 26f),
         )
     }
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun NavRow(
+    icon: androidx.compose.ui.graphics.painter.Painter? = null,
+    label: String,
+    value: String? = null,
+    danger: Boolean = false,
+    external: Boolean = false,
+    showChevron: Boolean = true,
+    customIcon: (@Composable () -> Unit)? = null,
+    /** 官方 24dp regular 系列用 24；16/20dp outline 系列保持 20（避免放大后视觉过重） */
+    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
+    onClick: () -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val hasIcon = customIcon != null || icon != null
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            // 官方同机实测：行 min 48dp、行内 start 12 / end 6（卡片另供 16）、子项 gap 12（箭头 7）
+            .heightIn(min = 48.dp)
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(start = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = DsRowTextStyle(), color = LocalDeepSeekColors.current.textPrimary, modifier = Modifier.weight(1f))
-        DSSwitch(on = checked, onChange = onChange)
+        if (customIcon != null) {
+            Box(Modifier.size(24.dp * LocalIconScale.current), contentAlignment = Alignment.Center) {
+                customIcon()
+            }
+            Spacer(Modifier.width(12.dp))
+        } else if (icon != null) {
+            // 官方同机实测图标 ink 14.1dp → 24dp 绘制（outline 资源 ink 比 ~0.6）
+            Box(Modifier.size(24.dp * LocalIconScale.current), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(iconSize * LocalIconScale.current))
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(
+            io.github.citynanflower.deepseekchat.ui.i18n.tr(label),
+            // 复刻版行标题 16sp/24sp W400，字距 0
+            fontSize = (16 * scale).sp,
+            lineHeight = (24 * scale).sp,
+            letterSpacing = 0.sp,
+            color = if (danger) colors.danger else colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (value != null) {
+            Spacer(Modifier.width(12.dp))
+            androidx.compose.material3.Text(
+                io.github.citynanflower.deepseekchat.ui.i18n.tr(value),
+                fontSize = (16 * scale).sp,
+                lineHeight = (24 * scale).sp,
+                color = colors.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // 官方行值 max 宽 180dp
+                modifier = Modifier.widthIn(max = 180.dp),
+            )
+            Spacer(Modifier.width(7.dp))
+        } else {
+            Spacer(Modifier.width(7.dp))
+        }
+        if (showChevron) {
+            Icon(
+                painter = DsIcons.chevronRight,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(((if (external) 14 else 16) * LocalIconScale.current).dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun ChoiceSheet(
+private fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    icon: androidx.compose.ui.graphics.painter.Painter? = null,
+    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = 12.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Box(Modifier.size(24.dp * LocalIconScale.current), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(iconSize * LocalIconScale.current))
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(
+            io.github.citynanflower.deepseekchat.ui.i18n.tr(label),
+            fontSize = (16 * scale).sp,
+            lineHeight = (24 * scale).sp,
+            letterSpacing = 0.sp,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        DSSwitch(on = checked, onChange = onChange)
+    }
+}
+
+/**
+ * 官方样式单选悬浮窗（对齐 Web OptionSheet + Modal.sheetModal）：
+ * 居中卡片 min(400, vw-64)、icon+标题居中、选项 52dp + 20px 深色粗环单选、
+ * 选项间内嵌分割线、底部品牌色文字确定键（min-height 40）。
+ */
+@Composable
+private fun OptionSheetModal(
+    icon: androidx.compose.ui.graphics.painter.Painter,
     title: String,
     options: List<Pair<String, String>>,
     selected: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            )
-            options.forEach { (value, label) ->
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val isDark = io.github.citynanflower.deepseekchat.ui.LocalIsDark.current
+    var pending by remember { mutableStateOf(selected) }
+    // window 级弹层（同 DSDialog）：设置页滚动容器内调用也全屏居中
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.TopStart,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+        onDismissRequest = onDismiss,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides io.github.citynanflower.deepseekchat.ui.components.NoIndication) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(if (isDark) Color(0x99000000) else Color(0x5C000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp)
+                .widthIn(max = 290.dp)
+                .shadow(
+                    elevation = 24.dp,
+                    shape = RoundedCornerShape(20.dp),
+                    ambientColor = Color(0x14000000),
+                    spotColor = Color(0x14000000),
+                )
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .padding(top = 22.dp, bottom = 0.dp),
+        ) {
+            // sheetTitle：icon(20) + 标题居中、fs15 w600
+            Column(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 15.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size((20 * LocalIconScale.current).dp))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    title,
+                    fontSize = (16 * scale).sp,
+                    lineHeight = (24 * scale).sp,
+                    fontWeight = FontWeight.Normal,
+                    color = colors.textPrimary,
+                )
+            }
+            // 复刻版：标题下全宽分割线；选项间无分割线
+
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) Color(0xFF353638) else Color(0xFFF0F0F0)))
+            options.forEachIndexed { i, (value, label) ->
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onSelect(value) }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .height(54.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { pending = value }
+                        .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, style = DsRowTextStyle(), modifier = Modifier.weight(1f))
-                    if (value == selected) SoftChip("已选", LocalDeepSeekColors.current.brand)
+                    // sheetRadio：20px 圆；选中 = 6px 深色粗环（白心）
+                    val on = pending == value
+                    // 官方 radio：16dp、2dp 深色粗环；选中加 6dp 实心点
+                    Box(
+                        Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, if (on) colors.textPrimary else Color(0xFF6D7684), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (on) {
+                            Box(Modifier.size(10.4.dp).clip(CircleShape).background(colors.textPrimary))
+                        }
+                    }
+                    Spacer(Modifier.width(17.dp))
+                    Text(
+                        label,
+                        fontSize = (DsTokens.fs15 * scale).sp,
+                        lineHeight = (24 * scale).sp,
+                        color = colors.textPrimary,
+                    )
                 }
             }
+            // sheetConfirm：复刻版"确认"品牌色文字键（min-height 48、fs16）
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onSelect(pending) },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "确认",
+                    fontSize = (16 * scale).sp,
+                    lineHeight = (24 * scale).sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.brand,
+                )
+            }
+        }
         }
     }
+        }
 }
 
 @Composable
 private fun LocationSheet(current: String?, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
-    var value by remember { mutableStateOf(current.orEmpty()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text("位置信息", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "仅用于智能搜索的地域提示，不会上传位置。",
-                style = DsCaptionTextStyle(),
-                color = LocalDeepSeekColors.current.textTertiary,
-            )
-            Spacer(Modifier.height(12.dp))
-            BasicTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = LocalDeepSeekColors.current.textPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(LocalDeepSeekColors.current.codeBackground)
-                    .padding(12.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (value.isEmpty()) {
-                            Text("如：广东省 深圳市 / 海外", style = DsRowTextStyle(), color = LocalDeepSeekColors.current.textTertiary)
-                        }
-                        inner()
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val provinces = LocationData.provinces
+    // 历史值（"广东省 深圳市"）反解；解析失败按未设置处理
+    var province by remember {
+        mutableStateOf(provinces.firstOrNull { p -> current?.startsWith(p.name) == true })
+    }
+    var city by remember {
+        mutableStateOf(
+            province?.cities?.firstOrNull { name ->
+                current?.replace(province?.name.orEmpty(), "")?.trim() == name
+            }
+        )
+    }
+    // 列表页：null=主视图；"province"/"city"=选择列表
+    var picking by remember { mutableStateOf<String?>(null) }
+
+    val rowShape = RoundedCornerShape(12.dp)
+    DSDialog(
+        title = when (picking) {
+            "province" -> "选择省份"
+            "city" -> "选择城市"
+            else -> "位置信息"
+        },
+        onDismiss = onDismiss,
+        content = {
+            Column(Modifier.fillMaxWidth()) {
+                if (picking == null) {
+                    Text(
+                        "仅用于搜索地域提示，不上传位置。",
+                        style = DsCaptionTextStyle(),
+                        color = colors.textTertiary,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    // 省份 / 城市 两行选择器（点击展开列表）
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape)
+                            .background(colors.codeBackground),
+                    ) {
+                        LocationPickRow(
+                            label = "省份",
+                            value = province?.name,
+                            enabled = true,
+                        ) { picking = "province" }
+                        Box(
+                            Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp)
+                                .background(colors.border)
+                        )
+                        LocationPickRow(
+                            label = "城市",
+                            value = city,
+                            enabled = province != null && province!!.cities.isNotEmpty(),
+                        ) { picking = "city" }
                     }
-                },
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onSave(null) }) { Text("清除") }
-                TextButton(onClick = { onSave(value.trim().takeIf { it.isNotBlank() }) }) { Text("保存") }
+                } else {
+                    val options = if (picking == "province") {
+                        provinces.map { it.name }
+                    } else {
+                        province?.cities.orEmpty()
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        options.forEach { name ->
+                            val on = if (picking == "province") province?.name == name else city == name
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (picking == "province") {
+                                            province = provinces.first { it.name == name }
+                                            city = null
+                                        } else {
+                                            city = name
+                                        }
+                                        picking = null
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    name,
+                                    fontSize = (DsTokens.fs15 * scale).sp,
+                                    color = if (on) colors.brand else colors.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (on) {
+                                    Icon(
+                                        painter = DsIcons.check,
+                                        contentDescription = null,
+                                        tint = colors.brand,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        footer = {
+            if (picking != null) {
+                DsButton("返回", style = DsButtonStyle.Outlined, onClick = { picking = null })
+            } else {
+                DsButton("清除", style = DsButtonStyle.Outlined, onClick = { onSave(null) })
+                DsButton(
+                    "保存",
+                    onClick = {
+                        if (province == null) onDismiss()
+                        else onSave(listOfNotNull(province?.name, city).joinToString(" "))
+                    },
+                )
+            }
+        },
+    )
+}
+
+/**
+ * 朗读音色抽屉：官方 bottom sheet（贴屏幕底 + 标题居中 + 流体胶囊 + 拖动切换 + 确认）。
+ * 仅两枚音色（海星/暗潮），配色与 Web VoiceDrawer 一致。
+ */
+@Composable
+private fun VoiceSheet(
+    selected: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    var voice by remember(selected) { mutableStateOf(if (selected == "tide") "tide" else "stella") }
+    // 预录 TTS 试听：选中/切换自动播放，切换打断上一条，关抽屉释放
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = remember { arrayOfNulls<android.media.MediaPlayer>(1) }
+    fun playPreview(v: String) {
+        runCatching {
+            player[0]?.release()
+            val res = if (v == "tide") io.github.citynanflower.deepseekchat.R.raw.tide_intro else io.github.citynanflower.deepseekchat.R.raw.stella_intro
+            player[0] = android.media.MediaPlayer.create(context, res)?.apply { start() }
+        }
+    }
+    LaunchedEffect(voice) { playPreview(voice) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { runCatching { player[0]?.release() } }
+    }
+    var drag by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()
+    val thresholdPx = with(density) { (screenWidthDp * 0.30f + 20f).dp.toPx() }
+    val flowSpeed by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (dragging) (kotlin.math.abs(drag) / thresholdPx).coerceIn(0f, 1f) else 0f,
+        animationSpec = androidx.compose.animation.core.tween(420),
+        label = "voice-flow",
+    )
+    // 连续相位：基础漂移 + 拖动加速
+    var phase by remember { mutableFloatStateOf(0f) }
+    val speedRef = remember { floatArrayOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (last != 0L) {
+                    val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+                    speedRef[0] = speedRef[0] + (flowSpeed - speedRef[0]) * dt * 6f
+                    phase += (0.22f + speedRef[0] * 3f) * dt
+                }
+                last = now
             }
         }
+    }
+
+    // Dialog 全屏 + decorFitsSystemWindows=false：面板真正贴屏幕底（Popup 会留出导航条区域）
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides io.github.citynanflower.deepseekchat.ui.components.NoIndication) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0x5C000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.76f)
+                    .clip(RoundedCornerShape(topStart = 21.dp, topEnd = 21.dp))
+                    .background(colors.surface)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    )
+                    .navigationBarsPadding()
+                    .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 20.dp),
+            ) {
+                // 标题居中 + 右上圆形关闭
+                Box(Modifier.fillMaxWidth()) {
+                    Text(
+                        io.github.citynanflower.deepseekchat.ui.i18n.tr("朗读音色"),
+                        fontSize = (DsTokens.fs16 * scale).sp,
+                        lineHeight = (24 * scale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.hover)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onDismiss,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = DsIcons.offClose20,
+                            contentDescription = "关闭",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                // 拖拽舞台：胶囊 + 名称 + 描述 + 圆点
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .pointerInput(voice) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragging = true; drag = 0f },
+                                onDragEnd = {
+                                    dragging = false
+                                    if (kotlin.math.abs(drag) > thresholdPx) {
+                                        voice = if (voice == "stella") "tide" else "stella"
+                                    }
+                                    drag = 0f
+                                },
+                                onDragCancel = { dragging = false; drag = 0f },
+                            ) { change, amount ->
+                                change.consume()
+                                drag += amount
+                            }
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    VoiceBlob(voice = voice, phase = phase, flowSpeed = flowSpeed)
+                    // 名称 + 描述作为一个整体 1:1 跟手横移（可真正滑出屏幕，看到轨迹）
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { translationX = drag },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .padding(top = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (voice == "stella") "海星" else "暗潮",
+                                fontSize = (DsTokens.fs17 * scale).sp,
+                                lineHeight = (24 * scale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                            )
+                        }
+                        Text(
+                            if (voice == "stella") "俏皮甜美" else "低沉浑厚",
+                            fontSize = (DsTokens.fs13 * scale).sp,
+                            lineHeight = (20 * scale).sp,
+                            color = colors.textTertiary,
+                            modifier = Modifier.padding(top = 5.dp),
+                        )
+                    }
+                    Row(
+                        Modifier.padding(top = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        listOf("stella", "tide").forEach { item ->
+                            Box(
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (item == voice) colors.brand else colors.borderStrong)
+                            )
+                        }
+                    }
+                }
+                // 官方确认键：全宽胶囊 40dp、品牌底、fs16 W500
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(colors.brand)
+                        .clickable { onConfirm(voice) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "确认",
+                        fontSize = (DsTokens.fs16 * scale).sp,
+                        lineHeight = (24 * scale).sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+    }
+        }
+}
+
+/** 流体胶囊：底色渐变 + 三层墨斑 + 两条横向流带（blur 层叠，随相位漂移） */
+@Composable
+private fun VoiceBlob(voice: String, phase: Float, flowSpeed: Float) {
+    val stella = voice == "stella"
+    val bgA = if (stella) Color(0xFFFDF3D4) else Color(0xFFA9C6D3)
+    val bgB = if (stella) Color(0xFFEFD28C) else Color(0xFF5F8EA4)
+    val cA = if (stella) Color(0xFFE9B83A) else Color(0xFF335D6E)
+    val cB = if (stella) Color(0xFFFFF9E8) else Color(0xFFDDEBF0)
+    val cC = if (stella) Color(0xFFCF9D1E) else Color(0xFF24505F)
+    val boost = 1f + flowSpeed * 0.12f
+    val t1 = phase + 0.4f
+    val t2 = phase * 1.5f + 2.1f
+    val t3 = phase * 0.62f + 4.2f
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth(0.52f)
+            .widthIn(max = 248.dp)
+            .aspectRatio(2f)
+            .clip(RoundedCornerShape(999.dp))
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(bgA, bgB),
+                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                        end = androidx.compose.ui.geometry.Offset(1000f, 1000f),
+                    )
+                )
+        )
+        @Composable fun inkLayer(
+            width: Dp,
+            height: Dp,
+            x: Dp,
+            y: Dp,
+            color: Color,
+            alpha: Float,
+            blurPx: Dp,
+            t: Float,
+            amp: Float,
+        ) {
+            Box(
+                Modifier
+                    .offset(x = x, y = y)
+                    .size(width, height)
+                    .graphicsLayer {
+                        val s = 1f + amp * kotlin.math.sin(t * 1.6f)
+                        scaleX = s * boost
+                        scaleY = s * boost
+                        rotationZ = 6f * kotlin.math.sin(t * 0.5f)
+                    }
+                    .blur(blurPx)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)),
+                        )
+                    )
+            )
+        }
+        // 三股墨斑
+        // 三团柔墨（大半径模糊，无硬边条带）——官方胶囊的雾状流体
+        inkLayer(w * 0.90f, h * 1.00f, w * (-0.18f + 0.12f * kotlin.math.sin(t1)), h * (-0.26f + 0.10f * kotlin.math.cos(t1 * 0.8f)), cA, 0.55f, 34.dp, t1, 0.30f)
+        inkLayer(w * 0.92f, h * 1.02f, w * (0.20f + 0.12f * kotlin.math.cos(t2)), h * (0.26f + 0.10f * kotlin.math.sin(t2 * 0.8f)), cB, 0.62f, 26.dp, t2, 0.22f)
+        inkLayer(w * 0.72f, h * 0.86f, w * (0.18f + 0.10f * kotlin.math.sin(t3)), h * (0.12f + 0.12f * kotlin.math.cos(t3 * 0.7f)), cC, 0.48f, 20.dp, t3, 0.34f)
+    }
+}
+
+/** 位置选择行：label + 当前值 + 下箭头 */
+@Composable
+private fun LocationPickRow(
+    label: String,
+    value: String?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = (DsTokens.fs15 * scale).sp,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            value ?: "请选择",
+            fontSize = (DsTokens.fs15 * scale).sp,
+            color = if (value != null) colors.textPrimary else colors.textTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            painter = DsIcons.chevronDown,
+            contentDescription = null,
+            tint = colors.textTertiary,
+            modifier = Modifier.size((14 * LocalIconScale.current).dp),
+        )
     }
 }
 
@@ -995,27 +3283,202 @@ private fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(body) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirm, color = if (danger) LocalDeepSeekColors.current.danger else LocalDeepSeekColors.current.brand)
-            }
+    val colors = LocalDeepSeekColors.current
+    DSDialog(
+        title = title,
+        onDismiss = onDismiss,
+        content = {
+            Text(
+                body,
+                fontSize = (DsTokens.fs14 * LocalFontScale.current).sp,
+                lineHeight = (22 * LocalFontScale.current).sp,
+                color = colors.textSecondary,
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        footer = {
+            DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("取消"), style = DsButtonStyle.Outlined, onClick = onDismiss)
+            DsButton(
+                confirm,
+                style = if (danger) DsButtonStyle.Danger else DsButtonStyle.Primary,
+                onClick = onConfirm,
+            )
+        },
     )
 }
 
+@Composable
 private fun localeLabel(value: String): String = when (value) {
-    "zh-CN" -> "简体中文"
+    "zh-CN" -> "中文 (简体中文)"
     "en-US" -> "English"
-    else -> "跟随系统"
+    else -> io.github.citynanflower.deepseekchat.ui.i18n.tr("跟随系统")
 }
 
+@Composable
 private fun themeLabel(value: String): String = when (value) {
-    "light" -> "浅色"
-    "dark" -> "深色"
-    else -> "跟随系统"
+    "light" -> io.github.citynanflower.deepseekchat.ui.i18n.tr("浅色")
+    "dark" -> io.github.citynanflower.deepseekchat.ui.i18n.tr("深色")
+    else -> io.github.citynanflower.deepseekchat.ui.i18n.tr("跟随系统")
+}
+
+/** 头像裁剪：居中方形裁剪确认（预览 cover + 保存 JPEG）。 */
+@Composable
+private fun CropAvatarDialog(
+    uri: android.net.Uri,
+    onCancel: () -> Unit,
+    onConfirm: (android.graphics.Bitmap) -> Unit,
+) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bitmap = remember(uri) {
+        runCatching {
+            val resolver = context.contentResolver
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 512 || bounds.outHeight / (sample * 2) >= 512) sample *= 2
+            val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+        }.getOrNull()
+    }
+    // 裁剪框画布尺寸（px）；zoom 相对 cover 比例；offset 为图片中心相对裁剪框中心的偏移
+    var framePx by remember(uri) { mutableStateOf(0f) }
+    var zoom by remember(uri) { mutableStateOf(1f) }
+    var offset by remember(uri) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val maxZoom = 6f
+    fun coverScale(srcW: Int, srcH: Int): Float =
+        if (framePx <= 0f) 1f else maxOf(framePx / srcW, framePx / srcH)
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
+        Column(
+            Modifier
+                .width(300.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("裁剪头像", fontSize = (16 * scale).sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .size(220.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.codeBackground)
+                    .onSizeChanged { framePx = it.width.toFloat() }
+                    .pointerInput(bitmap) {
+                        val src = bitmap ?: return@pointerInput
+                        detectTransformGestures { _, pan, gestureZoom, _ ->
+                            val cover = coverScale(src.width, src.height)
+                            val newZoom = (zoom * gestureZoom).coerceIn(1f, maxZoom)
+                            val drawW = src.width * cover * newZoom
+                            val drawH = src.height * cover * newZoom
+                            val maxX = ((drawW - framePx) / 2f).coerceAtLeast(0f)
+                            val maxY = ((drawH - framePx) / 2f).coerceAtLeast(0f)
+                            zoom = newZoom
+                            offset = androidx.compose.ui.geometry.Offset(
+                                (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                (offset.y + pan.y).coerceIn(-maxY, maxY),
+                            )
+                        }
+                    },
+            ) {
+                val src = bitmap
+                if (src != null) {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val cover = maxOf(size.width / src.width, size.height / src.height)
+                        val drawScale = cover * zoom
+                        val drawW = src.width * drawScale
+                        val drawH = src.height * drawScale
+                        val maxX = ((drawW - size.width) / 2f).coerceAtLeast(0f)
+                        val maxY = ((drawH - size.height) / 2f).coerceAtLeast(0f)
+                        val ox = offset.x.coerceIn(-maxX, maxX)
+                        val oy = offset.y.coerceIn(-maxY, maxY)
+                        val left = (size.width - drawW) / 2f + ox
+                        val top = (size.height - drawH) / 2f + oy
+                        drawImage(
+                            image = src.asImageBitmap(),
+                            srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                            srcSize = androidx.compose.ui.unit.IntSize(src.width, src.height),
+                            dstOffset = androidx.compose.ui.unit.IntOffset(
+                                left.roundToInt(),
+                                top.roundToInt(),
+                            ),
+                            dstSize = androidx.compose.ui.unit.IntSize(
+                                drawW.roundToInt().coerceAtLeast(1),
+                                drawH.roundToInt().coerceAtLeast(1),
+                            ),
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                        )
+                    }
+                } else {
+                    Text(
+                        "无法读取图片",
+                        fontSize = (13 * scale).sp,
+                        color = colors.textTertiary,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "双指缩放、拖动调整位置",
+                fontSize = (12 * scale).sp,
+                color = colors.textTertiary,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .weight(1f).height(42.dp)
+                        .clip(RoundedCornerShape(21.dp))
+                        .border(1.dp, colors.border, RoundedCornerShape(21.dp))
+                        .clickable(onClick = onCancel),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("取消", fontSize = (15 * scale).sp, color = colors.textPrimary)
+                }
+                Box(
+                    Modifier
+                        .weight(1f).height(42.dp)
+                        .clip(RoundedCornerShape(21.dp))
+                        .background(colors.brand)
+                        .clickable {
+                            val src = bitmap ?: return@clickable
+                            if (framePx <= 0f) return@clickable
+                            val cover = maxOf(framePx / src.width, framePx / src.height)
+                            val drawScale = cover * zoom
+                            val drawW = src.width * drawScale
+                            val drawH = src.height * drawScale
+                            val maxX = ((drawW - framePx) / 2f).coerceAtLeast(0f)
+                            val maxY = ((drawH - framePx) / 2f).coerceAtLeast(0f)
+                            val ox = offset.x.coerceIn(-maxX, maxX)
+                            val oy = offset.y.coerceIn(-maxY, maxY)
+                            val left = (framePx - drawW) / 2f + ox
+                            val top = (framePx - drawH) / 2f + oy
+                            val srcX = (0f - left) / drawScale
+                            val srcY = (0f - top) / drawScale
+                            val srcSide = framePx / drawScale
+                            val output = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
+                            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+                            android.graphics.Canvas(output).drawBitmap(
+                                src,
+                                android.graphics.Rect(
+                                    srcX.roundToInt().coerceIn(0, src.width - 1),
+                                    srcY.roundToInt().coerceIn(0, src.height - 1),
+                                    (srcX + srcSide).roundToInt().coerceIn(1, src.width),
+                                    (srcY + srcSide).roundToInt().coerceIn(1, src.height),
+                                ),
+                                android.graphics.RectF(0f, 0f, 512f, 512f),
+                                paint,
+                            )
+                            onConfirm(output)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("保存", fontSize = (15 * scale).sp, color = Color.White)
+                }
+            }
+        }
+    }
 }
