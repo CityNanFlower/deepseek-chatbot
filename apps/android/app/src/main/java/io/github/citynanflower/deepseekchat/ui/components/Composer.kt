@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -865,25 +866,63 @@ private fun GlobeGlyph(
     tint: Color,
     modifier: Modifier,
 ) {
-    val rotation = remember { Animatable(0f) }
+    val phase = remember { Animatable(0f) }
+    var animating by remember { mutableStateOf(false) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(selected) {
         if (first) {
             first = false
             return@LaunchedEffect
         }
-        // 每点一次朝同一方向转半圈（不清零、不回位）；慢一点
-        rotation.animateTo(
-            targetValue = rotation.value + 180f,
+        animating = true
+        // 每次点半圈（π），只让经线绕中轴转；外圆/赤道固定
+        phase.animateTo(
+            targetValue = phase.value + kotlin.math.PI.toFloat(),
             animationSpec = tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         )
+        animating = false
     }
-    Icon(
-        painter = painter,
-        contentDescription = null,
-        modifier = modifier.graphicsLayer { rotationZ = rotation.value },
-        tint = tint,
-    )
+    if (!animating) {
+        Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
+        return
+    }
+    Canvas(modifier) {
+        val c = center
+        val radius = size.minDimension * 0.44f
+        val stroke = 1.3.dp.toPx()
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        drawCircle(color = tint, radius = radius, center = c, style = Stroke(width = stroke))
+        drawLine(
+            color = tint,
+            start = Offset(c.x - radius, c.y),
+            end = Offset(c.x + radius, c.y),
+            strokeWidth = stroke,
+            cap = cap,
+        )
+        // 三条经线：从北极到南极的纵向曲线，横向鼓度 = R·sin(phase+offset)
+        // offset -π/2 / 0 / +π/2：静止时正好是左/中/右三条经线，半圈后左右互换（视觉回到原状）
+        val top = c.y - radius
+        val bottom = c.y + radius
+        val h = bottom - top
+        val maxW = radius * 0.95f
+        val offsets = listOf(
+            -kotlin.math.PI.toFloat() / 2f,
+            0f,
+            kotlin.math.PI.toFloat() / 2f,
+        )
+        for (off in offsets) {
+            val w = maxW * kotlin.math.sin(phase.value + off)
+            val meridian = Path().apply {
+                moveTo(c.x, top)
+                cubicTo(c.x + w, top + h * 0.30f, c.x + w, top + h * 0.70f, c.x, bottom)
+            }
+            drawPath(
+                path = meridian,
+                color = tint,
+                style = Stroke(width = stroke, cap = cap),
+            )
+        }
+    }
 }
 
 @Composable
