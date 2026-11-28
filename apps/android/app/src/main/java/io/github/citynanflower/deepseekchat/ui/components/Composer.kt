@@ -17,6 +17,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -818,44 +820,54 @@ private fun ThinkGlyph(
         ring1.animateTo(360f, tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         animating = false
     }
-    if (!animating) {
-        Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
-        return
-    }
-    Canvas(modifier) {
-        val c = center
-        val stroke = 1.4.dp.toPx()
-        // 与 MIT 图标同外框的椭圆；用 210° 的开口月牙（不是近乎闭合的整圈），更接近原动画的环扫
-        val ovalW = size.width * 0.96f
-        val ovalH = size.height * 0.31f
-        val topLeft = Offset(c.x - ovalW / 2f, c.y - ovalH / 2f)
-        val ovalSize = Size(ovalW, ovalH)
-        // 每个椭圆画成两个半圆（各 174°，只留 6° 缺口），转动时不会丢掉半圈线条
-        for (start in listOf(0f, 180f)) {
-            rotate(45f + ring1.value, c) {
-                drawArc(
-                    color = tint,
-                    startAngle = start,
-                    sweepAngle = 174f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = ovalSize,
-                    style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-                )
-            }
-            rotate(-45f + ring2.value, c) {
-                drawArc(
-                    color = tint,
-                    startAngle = start,
-                    sweepAngle = 174f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = ovalSize,
-                    style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+    Box(modifier) {
+        // 动画层与静态图标 120ms 交叉淡化，避免硬切
+        Crossfade(targetState = animating, animationSpec = tween(120), label = "thinkBlend") { active ->
+            if (active) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val c = center
+                    val stroke = 1.4.dp.toPx()
+                    // 与 MIT 图标同外框的椭圆
+                    val ovalW = size.width * 0.96f
+                    val ovalH = size.height * 0.31f
+                    val topLeft = Offset(c.x - ovalW / 2f, c.y - ovalH / 2f)
+                    val ovalSize = Size(ovalW, ovalH)
+                    // 每个椭圆画成两个半圆（各 174°，只留 6° 缺口），转动时不会丢掉半圈线条
+                    for (start in listOf(0f, 180f)) {
+                        rotate(45f + ring1.value, c) {
+                            drawArc(
+                                color = tint,
+                                startAngle = start,
+                                sweepAngle = 174f,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = ovalSize,
+                                style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                            )
+                        }
+                        rotate(-45f + ring2.value, c) {
+                            drawArc(
+                                color = tint,
+                                startAngle = start,
+                                sweepAngle = 174f,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = ovalSize,
+                                style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                            )
+                        }
+                    }
+                    drawCircle(color = tint, radius = 1.23.dp.toPx(), center = c)
+                }
+            } else {
+                Icon(
+                    painter = painter,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    tint = tint,
                 )
             }
         }
-        drawCircle(color = tint, radius = 1.23.dp.toPx(), center = c)
     }
 }
 
@@ -882,45 +894,53 @@ private fun GlobeGlyph(
         )
         animating = false
     }
-    if (!animating) {
-        Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
-        return
-    }
-    Canvas(modifier) {
-        val c = center
-        val radius = size.minDimension * 0.44f
-        val stroke = 1.3.dp.toPx()
-        val cap = androidx.compose.ui.graphics.StrokeCap.Round
-        drawCircle(color = tint, radius = radius, center = c, style = Stroke(width = stroke))
-        drawLine(
-            color = tint,
-            start = Offset(c.x - radius, c.y),
-            end = Offset(c.x + radius, c.y),
-            strokeWidth = stroke,
-            cap = cap,
-        )
-        // 三条经线：从北极到南极的纵向曲线，横向鼓度 = R·sin(phase+offset)
-        // offset -π/2 / 0 / +π/2：静止时正好是左/中/右三条经线，半圈后左右互换（视觉回到原状）
-        val top = c.y - radius
-        val bottom = c.y + radius
-        val h = bottom - top
-        val maxW = radius * 0.95f
-        val offsets = listOf(
-            -kotlin.math.PI.toFloat() / 2f,
-            0f,
-            kotlin.math.PI.toFloat() / 2f,
-        )
-        for (off in offsets) {
-            val w = maxW * kotlin.math.sin(phase.value + off)
-            val meridian = Path().apply {
-                moveTo(c.x, top)
-                cubicTo(c.x + w, top + h * 0.30f, c.x + w, top + h * 0.70f, c.x, bottom)
+    Box(modifier) {
+        Crossfade(targetState = animating, animationSpec = tween(120), label = "globeBlend") { active ->
+            if (active) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val c = center
+                    val radius = size.minDimension * 0.44f
+                    val stroke = 1.3.dp.toPx()
+                    val cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    drawCircle(color = tint, radius = radius, center = c, style = Stroke(width = stroke))
+                    drawLine(
+                        color = tint,
+                        start = Offset(c.x - radius, c.y),
+                        end = Offset(c.x + radius, c.y),
+                        strokeWidth = stroke,
+                        cap = cap,
+                    )
+                    // 三条经线：从北极到南极的纵向曲线，横向鼓度 = R·sin(phase+offset)
+                    val top = c.y - radius
+                    val bottom = c.y + radius
+                    val h = bottom - top
+                    val maxW = radius * 0.95f
+                    val offsets = listOf(
+                        -kotlin.math.PI.toFloat() / 2f,
+                        0f,
+                        kotlin.math.PI.toFloat() / 2f,
+                    )
+                    for (off in offsets) {
+                        val w = maxW * kotlin.math.sin(phase.value + off)
+                        val meridian = Path().apply {
+                            moveTo(c.x, top)
+                            cubicTo(c.x + w, top + h * 0.30f, c.x + w, top + h * 0.70f, c.x, bottom)
+                        }
+                        drawPath(
+                            path = meridian,
+                            color = tint,
+                            style = Stroke(width = stroke, cap = cap),
+                        )
+                    }
+                }
+            } else {
+                Icon(
+                    painter = painter,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    tint = tint,
+                )
             }
-            drawPath(
-                path = meridian,
-                color = tint,
-                style = Stroke(width = stroke, cap = cap),
-            )
         }
     }
 }
