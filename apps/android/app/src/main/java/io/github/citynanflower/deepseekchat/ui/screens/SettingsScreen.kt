@@ -373,9 +373,6 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun titleOf(page: SettingsPage): String = io.github.citynanflower.deepseekchat.ui.i18n.tr(page.title)
-
-@Composable
 private fun SettingsHeader(
     title: String,
     onBack: () -> Unit,

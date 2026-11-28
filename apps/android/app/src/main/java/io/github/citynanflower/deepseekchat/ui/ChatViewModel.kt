@@ -199,7 +199,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** 正在「修改」的用户消息 id；发送时改为同父新版本并重新生成 */
     private var editingMessageId: String? = null
     /** 草稿按目标保存："" = 欢迎页；会话 id = 会话内。 */
-    private val drafts = HashMap<String, Pair<String, List<DraftAttachment>>>()
+    private val drafts = java.util.concurrent.ConcurrentHashMap<String, Pair<String, List<DraftAttachment>>>()
 
     /** 供语音引擎访问的上下文（震动反馈等） */
     val appContext: android.content.Context get() = getApplication()
@@ -390,7 +390,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * 附件上传任务（对齐 Web services/attachments.ts）：选中即开始上传，
      * 全部成功后携带 serverId 发送，不会重复上传；失败在附件上标记「上传失败」可重试。
      */
-    private val uploadJobs = HashMap<String, Job>()
+    private val uploadJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     fun addAttachment(uri: Uri) {
         val file = attachments.import(uri) ?: run {
@@ -514,12 +514,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun markAttachment(id: String, transform: (DraftAttachment) -> DraftAttachment) {
         val key = draftKey()
-        val current = _state.value.attachments
-        val next = current.map { if (it.file.id == id) transform(it) else it }
-        drafts[key] = _state.value.input to next
-        if (_state.value.attachments == current) {
-            _state.value = _state.value.copy(attachments = next)
+        var input = ""
+        var next: List<DraftAttachment> = emptyList()
+        // 上传完成发生在 IO 线程：用 update 原子读改写，避免两个并发上传互相覆盖
+        _state.update { current ->
+            val updated = current.attachments.map { if (it.file.id == id) transform(it) else it }
+            input = current.input
+            next = updated
+            current.copy(attachments = updated)
         }
+        drafts[key] = input to next
     }
 
     // 相册快选：MediaStore 照片 id → 附件 id（面板勾选态用；附件被移除/发送后自然失效）
@@ -1167,9 +1171,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 notify(userMessageForError(message))
             } finally {
-                streamJob = null
-                streamSessionId = null
-                streamMessageId = null
+                // 只清理“自己”这一条流：停止后立刻重发时，旧 Job 的 finally 不能清空新 Job
+                val self = coroutineContext[Job]
+                if (streamJob === self) {
+                    streamJob = null
+                    streamSessionId = null
+                    streamMessageId = null
+                }
             }
         }
     }
@@ -2327,6 +2335,8 @@ private fun applyAssistantBlocks(
         CreateTier.entries.firstOrNull { it.wire == value } ?: CreateTier.Flash
 
     override fun onCleared() {
+        readAloud.stop()
+        uploadJobs.values.forEach { it.cancel() }
         voiceCall.release()
         super.onCleared()
     }

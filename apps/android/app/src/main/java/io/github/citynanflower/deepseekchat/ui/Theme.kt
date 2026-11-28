@@ -331,6 +331,3 @@ private fun deepSeekTypography(scale: Float): Typography {
         labelSmall = style(11, FontWeight.Normal, 16),
     )
 }
-
-/** 供非 Composable 的排版计算使用。 */
-fun scaledSp(value: Int, scale: Float) = (value * scale).sp

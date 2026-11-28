@@ -1291,35 +1291,6 @@ private fun createCameraUri(context: Context): Uri {
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }
 
-private fun shareText(context: Context, session: LocalSession) {
-    val text = buildMarkdown(session)
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, session.title.ifBlank { "DeepSeek ChatBot" })
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(intent, tr("分享对话")))
-}
-
-private fun buildMarkdown(session: LocalSession): String {
-    val builder = StringBuilder()
-    builder.append("# ").append(session.title.ifBlank { tr("新对话") }).append("\n\n")
-    session.visibleMessages().forEach { message ->
-        if (message.role == "user") {
-            builder.append(tr("**用户：**\n\n")).append(message.content).append("\n\n")
-            message.files.forEach { builder.append(tr("［附件：%s］\n\n").format(it.name)) }
-        } else {
-            val text = message.blocks.filter { it.str("type") == "text" }.joinToString("") {
-                it.str("text").orEmpty()
-            }
-            if (text.isNotBlank()) {
-                builder.append(tr("**DeepSeek：**\n\n")).append(text).append("\n\n")
-            }
-        }
-    }
-    return builder.toString().trim()
-}
-
 private fun timestamp(): String =
     SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
 
