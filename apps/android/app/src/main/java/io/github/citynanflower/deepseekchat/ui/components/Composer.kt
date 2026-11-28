@@ -789,7 +789,8 @@ private fun ToggleIcon(
 ) {
     when (motion) {
         ToggleMotion.Think -> ThinkGlyph(painter, selected, tint, modifier)
-        ToggleMotion.Globe -> GlobeGlyph(painter, selected, tint, modifier)
+        // 搜索芯片：退回静态 MIT 图标，不做整体翻转/旋转
+        ToggleMotion.Globe -> Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
     }
 }
 
@@ -802,7 +803,6 @@ private fun ThinkGlyph(
 ) {
     val ring1 = remember { Animatable(0f) }
     val ring2 = remember { Animatable(0f) }
-    val dot = remember { Animatable(1f) }
     var animating by remember { mutableStateOf(false) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(selected) {
@@ -813,12 +813,9 @@ private fun ThinkGlyph(
         animating = true
         ring1.snapTo(0f)
         ring2.snapTo(0f)
-        dot.snapTo(1f)
-        // 与官方相反：先 ring2（逆时针），再 ring1（顺时针）
+        // 与官方相反：先 ring2（逆时针），再 ring1（顺时针）；全程大小不变
         ring2.animateTo(-180f, tween(210, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         ring1.animateTo(180f, tween(210, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        dot.animateTo(0.55f, tween(90))
-        dot.animateTo(1f, tween(120))
         animating = false
     }
     if (!animating) {
@@ -838,34 +835,8 @@ private fun ThinkGlyph(
         rotate(-45f + ring2.value, c) {
             drawOval(color = tint, topLeft = topLeft, size = ovalSize, style = Stroke(width = stroke))
         }
-        drawCircle(color = tint, radius = 1.23.dp.toPx() * dot.value, center = c)
+        drawCircle(color = tint, radius = 1.23.dp.toPx(), center = c)
     }
-}
-
-@Composable
-private fun GlobeGlyph(
-    painter: Painter,
-    selected: Boolean,
-    tint: Color,
-    modifier: Modifier,
-) {
-    val spin = remember { Animatable(0f) }
-    var first by remember { mutableStateOf(true) }
-    LaunchedEffect(selected) {
-        if (first) {
-            first = false
-            return@LaunchedEffect
-        }
-        spin.snapTo(0f)
-        spin.animateTo(360f, tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        spin.animateTo(0f, tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-    }
-    Icon(
-        painter = painter,
-        contentDescription = null,
-        modifier = modifier.graphicsLayer { rotationZ = spin.value },
-        tint = tint,
-    )
 }
 
 @Composable
