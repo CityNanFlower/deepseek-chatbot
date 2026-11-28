@@ -29,6 +29,20 @@ Thumbs.db
 *.log
 coverage/
 
+# 过程截图（正式文档图保留 voice-ink-* / voice-bg-*）
+docs/voice-shots/diag-*.png
+docs/voice-shots/highmeas-*.png
+docs/voice-shots/live-*.png
+docs/voice-shots/mem-test-*.png
+docs/voice-shots/perm-test-*.png
+docs/voice-shots/test-*.png
+docs/voice-shots/tps-*.png
+docs/voice-shots/ts-*.png
+
+# 官方 chat-demo 本地构建副本/压缩包（用于互操作测试，不入库）
+/chat-demo-v*/
+/chat-demo-*.zip
+
 # 本地工具链（JDK 等，不入库）
 .tools/
 
