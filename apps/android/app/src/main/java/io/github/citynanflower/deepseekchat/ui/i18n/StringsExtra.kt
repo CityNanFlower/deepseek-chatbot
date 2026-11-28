@@ -625,4 +625,9 @@ internal val EN_EXTRA: Map<String, String> = buildMap {
     // ---------- i18n 全量覆盖：补充模板 ----------
     put("上下文已占用 %s%%", "Context used %s%%")
 
+    // ---------- 检查更新（GitHub Releases） ----------
+    put("正在检查更新…", "Checking for updates…")
+    put("检查更新失败：%s", "Update check failed: %s")
+    put("最新版本：%s", "Latest version: %s")
+
 }

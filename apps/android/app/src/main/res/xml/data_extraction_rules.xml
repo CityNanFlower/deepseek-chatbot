@@ -2,11 +2,13 @@
 <!-- Android 12+ 数据提取规则：
      - 云备份（25MB 限额）：会话 + 设置；附件体积不可控，排除（用应用内导出 ZIP 完整备份）
      - 设备迁移（不限体积）：会话 + 附件 + 头像，换机时全量带走 -->
+<!-- 存在 <include> 时未列出的路径即为排除；不要写未 include 的 <exclude>（lintVital 会报错）。
+     云备份：attachments 未列出（体积不可控），deepseek-secret.xml 未列出（Key 密文不进备份）。
+     换机迁移：带 attachments；deepseek-secret.xml 仍未列出（目标机没有本机 Keystore 密钥）。 -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="sessions" />
         <include domain="file" path="images" />
-        <exclude domain="file" path="attachments" />
         <include domain="sharedpref" path="deepseek-settings.xml" />
     </cloud-backup>
     <device-transfer>

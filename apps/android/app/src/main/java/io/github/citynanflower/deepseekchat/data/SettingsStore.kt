@@ -22,29 +22,39 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * 本机设置 + API Key（对齐 Web `services/settings.ts`）。
  *
- * API Key 使用 Android Keystore AES-256-GCM 加密后存入 SharedPreferences；
- * 解密失败（换机/清除 Keystore）返回 null，让用户重新输入，绝不回退明文。
- * allowBackup=false，Key 不进入系统备份。
+ * API Key 使用 Android Keystore AES-256-GCM 加密后存入**独立** SharedPreferences（deepseek-secret），
+ * 并从系统云备份/换机迁移中排除；解密失败（换机/清除 Keystore）返回 null，让用户重新输入，绝不回退明文。
  */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("deepseek-settings", Context.MODE_PRIVATE)
+    private val secretPrefs = context.getSharedPreferences("deepseek-secret", Context.MODE_PRIVATE)
+
+    init {
+        // 迁移旧版本：Key 曾与设置同文件（会随系统备份）。复制到独立文件后从旧文件删除。
+        prefs.getString(KEY_API_KEY, null)?.let {
+            secretPrefs.edit().putString(KEY_API_KEY, it).apply()
+            prefs.edit().remove(KEY_API_KEY).apply()
+        }
+    }
 
     // -----------------------------------------------------------------------
     // API Key
     // -----------------------------------------------------------------------
 
     fun apiKey(): String? {
-        val stored = prefs.getString(KEY_API_KEY, null) ?: return null
+        val stored = secretPrefs.getString(KEY_API_KEY, null) ?: return null
         return decrypt(stored)
     }
 
     fun setApiKey(value: String?) {
         val text = value?.trim().orEmpty()
         if (text.isEmpty()) {
+            secretPrefs.edit().remove(KEY_API_KEY).apply()
             prefs.edit().remove(KEY_API_KEY).apply()
             return
         }
-        prefs.edit().putString(KEY_API_KEY, encrypt(text)).apply()
+        secretPrefs.edit().putString(KEY_API_KEY, encrypt(text)).apply()
+        prefs.edit().remove(KEY_API_KEY).apply()
     }
 
     fun hasApiKey(): Boolean = !apiKey().isNullOrBlank()
