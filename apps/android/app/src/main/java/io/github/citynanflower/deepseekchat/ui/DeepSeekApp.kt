@@ -337,7 +337,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                 vm.showNotice(tr("没有选中可分享的对话"))
             } else {
                 val shareTitle = state.active?.title?.ifBlank { null }
-                    ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("DeepSeek 对话")
+                    ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("ChatBot 对话")
                 when (action) {
                     io.github.citynanflower.deepseekchat.ui.components.ShareAction.Markdown -> {
                         pendingShareMarkdown = io.github.citynanflower.deepseekchat.ui.components.buildShareMarkdown(shareTitle, groups)
@@ -876,6 +876,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                                     muted = !state.settings.autoReadAloud && readAloudState.messageId == null,
                                     tint = if (readAloudState.messageId != null) io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors.current.brand else null,
                                     playing = readAloudState.messageId != null,
+                                    iconSize = 20.dp,
                                 )
                             }
                             // 语音通话（App 独占入口，与 Web 移动顶栏同位）；未成年人模式隐藏；未授权麦克风不进入
@@ -892,7 +893,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                                         }
                                     },
                                     size = 40.dp,
-                                    iconSize = 22.dp,
+                                    iconSize = 20.dp,
                                     tint = colors.textPrimary,
                                 )
                             }
@@ -901,7 +902,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                                 contentDescription = tr("发起新会话"),
                                 onClick = { vm.newChat() },
                                 size = 40.dp,
-                                iconSize = 22.dp,
+                                iconSize = 20.dp,
                                 tint = colors.textPrimary,
                             )
                         },
@@ -1146,7 +1147,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                         context,
                         files,
                         state.active?.title?.ifBlank { null }
-                            ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("DeepSeek 对话"),
+                            ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("ChatBot 对话"),
                     )
                 }.onFailure { vm.showNotice(tr("没有可用的分享应用")) }
             },

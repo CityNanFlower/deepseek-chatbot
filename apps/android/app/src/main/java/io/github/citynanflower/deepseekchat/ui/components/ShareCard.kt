@@ -66,19 +66,19 @@ data class ShareGroup(
  */
 object ShareImage {
 
-    /** 文件名：`DeepSeek-标题`，清理非法字符/过长截断，无标题用时间。 */
+    /** 文件名：`ChatBot-标题`，清理非法字符/过长截断，无标题用时间。 */
     fun shareBaseName(title: String): String {
         val cleaned = title.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_")
             .trim()
             .trim('.', '_')
             .take(40)
         val fallback = SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date())
-        return "DeepSeek-" + (cleaned.ifBlank { fallback })
+        return "ChatBot-" + (cleaned.ifBlank { fallback })
     }
 
     /**
      * 保存分享图到系统相册（MediaStore）。
-     * Q+ 走 RELATIVE_PATH（Pictures/DeepSeek ChatBot）；Q 以下写应用外部图片目录兜底。
+     * Q+ 走 RELATIVE_PATH（Pictures/ChatBot for DeepSeek）；Q 以下写应用外部图片目录兜底。
      * 返回成功保存的数量。
      */
     fun saveToGallery(context: Context, files: List<File>): Int {
@@ -92,7 +92,7 @@ object ShareImage {
                     put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
                     put(
                         android.provider.MediaStore.Images.Media.RELATIVE_PATH,
-                        android.os.Environment.DIRECTORY_PICTURES + "/DeepSeek ChatBot",
+                        android.os.Environment.DIRECTORY_PICTURES + "/ChatBot for DeepSeek",
                     )
                     put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
                 }
@@ -116,7 +116,7 @@ object ShareImage {
                 // Android 8/9：MediaStore 需要 WRITE_EXTERNAL_STORAGE，这里落应用外部图片目录（无需权限）
                 val dir = File(
                     context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES),
-                    "DeepSeek ChatBot",
+                    "ChatBot for DeepSeek",
                 ).apply { mkdirs() }
                 val out = File(dir, file.name)
                 if (runCatching { file.copyTo(out, overwrite = true) }.isSuccess) saved++

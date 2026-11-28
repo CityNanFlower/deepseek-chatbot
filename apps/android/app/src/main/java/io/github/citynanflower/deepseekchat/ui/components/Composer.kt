@@ -4,6 +4,10 @@ import kotlinx.coroutines.launch
 import io.github.citynanflower.deepseekchat.R
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -17,6 +21,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -770,8 +775,8 @@ private enum class ToggleMotion { Think, Globe }
 
 /**
  * 芯片图标切换动效（自写，不使用官方 Lottie）：
- * - Think：选中时逆时针转一圈（与官方方向相反）；
- * - Globe：选中时沿 Y 轴翻一圈（与官方经线转动不同）。
+ * - Think：两个交叉椭圆按「先 ring2、再 ring1」自转（与官方顺序相反，方向一正一反）+ 中心点呼吸；
+ * - Globe：选中时经线转一圈再转回来（不是持续旋转）。
  * 入场不播，仅真实切换时播；结束后回到静态图标。
  */
 @Composable
@@ -782,45 +787,83 @@ private fun ToggleIcon(
     motion: ToggleMotion,
     modifier: Modifier = Modifier,
 ) {
-    val spin = remember { Animatable(0f) }
-    val flip = remember { Animatable(0f) }
+    when (motion) {
+        ToggleMotion.Think -> ThinkGlyph(painter, selected, tint, modifier)
+        ToggleMotion.Globe -> GlobeGlyph(painter, selected, tint, modifier)
+    }
+}
+
+@Composable
+private fun ThinkGlyph(
+    painter: Painter,
+    selected: Boolean,
+    tint: Color,
+    modifier: Modifier,
+) {
+    val ring1 = remember { Animatable(0f) }
+    val ring2 = remember { Animatable(0f) }
+    val dot = remember { Animatable(1f) }
+    var animating by remember { mutableStateOf(false) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(selected) {
         if (first) {
             first = false
             return@LaunchedEffect
         }
-        when (motion) {
-            ToggleMotion.Think -> {
-                spin.snapTo(0f)
-                spin.animateTo(
-                    targetValue = -360f, // 逆时针（官方为顺时针）
-                    animationSpec = tween(
-                        durationMillis = 420,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                    ),
-                )
-            }
-            ToggleMotion.Globe -> {
-                flip.snapTo(0f)
-                flip.animateTo(
-                    targetValue = 360f,
-                    animationSpec = tween(
-                        durationMillis = 520,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                    ),
-                )
-            }
+        animating = true
+        ring1.snapTo(0f)
+        ring2.snapTo(0f)
+        dot.snapTo(1f)
+        // 与官方相反：先 ring2（逆时针），再 ring1（顺时针）
+        ring2.animateTo(-180f, tween(210, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        ring1.animateTo(180f, tween(210, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        dot.animateTo(0.55f, tween(90))
+        dot.animateTo(1f, tween(120))
+        animating = false
+    }
+    if (!animating) {
+        Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
+        return
+    }
+    Canvas(modifier) {
+        val c = center
+        val stroke = 1.3.dp.toPx()
+        val ovalW = size.width * 0.80f
+        val ovalH = size.height * 0.30f
+        val topLeft = Offset(c.x - ovalW / 2f, c.y - ovalH / 2f)
+        val ovalSize = Size(ovalW, ovalH)
+        rotate(45f + ring1.value, c) {
+            drawOval(color = tint, topLeft = topLeft, size = ovalSize, style = Stroke(width = stroke))
         }
+        rotate(-45f + ring2.value, c) {
+            drawOval(color = tint, topLeft = topLeft, size = ovalSize, style = Stroke(width = stroke))
+        }
+        drawCircle(color = tint, radius = 1.23.dp.toPx() * dot.value, center = c)
+    }
+}
+
+@Composable
+private fun GlobeGlyph(
+    painter: Painter,
+    selected: Boolean,
+    tint: Color,
+    modifier: Modifier,
+) {
+    val spin = remember { Animatable(0f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(selected) {
+        if (first) {
+            first = false
+            return@LaunchedEffect
+        }
+        spin.snapTo(0f)
+        spin.animateTo(360f, tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        spin.animateTo(0f, tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     Icon(
         painter = painter,
         contentDescription = null,
-        modifier = modifier.graphicsLayer {
-            rotationZ = spin.value
-            rotationY = flip.value
-            cameraDistance = 12f * density
-        },
+        modifier = modifier.graphicsLayer { rotationZ = spin.value },
         tint = tint,
     )
 }

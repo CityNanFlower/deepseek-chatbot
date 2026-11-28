@@ -55,11 +55,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -507,80 +509,89 @@ fun DsCenterTip(message: String?, modifier: Modifier = Modifier) {
 
 /**
  * 朗读图标（自写，不使用官方 Lottie/矢量）：
- * - 播放中：MIT 播放图标 + 两圈扩散环（与官方音波形状不同）；
- * - 静音：播放图标 + 自绘斜线擦入/擦出。
+ * - 播放中：喇叭 + 两道音波按 2→1→0→1→2 依次出现（与之前手感一致，形状全部自绘）；
+ * - 静音：喇叭 + 自绘斜线擦入/擦出。
  */
 @Composable
 fun ReadAloudIcon(
     muted: Boolean,
     modifier: Modifier = Modifier,
     tint: Color? = null,
-    /** 朗读中：两圈扩散环循环 */
+    /** 朗读中：两道音波循环 */
     playing: Boolean = false,
+    iconSize: Dp = 22.dp,
 ) {
     val colors = LocalDeepSeekColors.current
     val ink = tint ?: colors.textPrimary
-    if (playing && !muted) {
+    val wave = if (playing && !muted) {
         val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "readAloudWaves")
-        val phase by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
-            targetValue = 1f,
+            targetValue = 5f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
                 animation = androidx.compose.animation.core.tween(
-                    durationMillis = 900,
+                    durationMillis = 1000,
                     easing = androidx.compose.animation.core.LinearEasing,
                 ),
             ),
             label = "readAloudWavePhase",
         )
-        Box(modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                painter = DsIcons.playMedia,
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.fillMaxSize(0.72f),
-            )
-            Canvas(Modifier.fillMaxSize()) {
-                val maxR = size.minDimension * 0.46f
-                for (i in 0..1) {
-                    val p = ((phase + i * 0.5f) % 1f)
-                    drawCircle(
-                        color = ink.copy(alpha = (1f - p) * 0.45f),
-                        radius = maxR * (0.45f + 0.55f * p),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()),
-                    )
-                }
-            }
+    } else {
+        null
+    }
+    val count = when {
+        muted -> 0
+        wave == null -> 2
+        else -> when (wave.value.toInt().coerceIn(0, 4)) {
+            0 -> 2
+            1 -> 1
+            2 -> 0
+            3 -> 1
+            else -> 2
         }
-        return
     }
     val slash by animateFloatAsState(
         targetValue = if (muted) 1f else 0f,
         animationSpec = tween(280),
         label = "readAloudSlash",
     )
-    Box(modifier.size(22.dp), contentAlignment = Alignment.Center) {
-        Icon(
-            painter = DsIcons.playMedia,
-            contentDescription = null,
-            tint = ink,
-            modifier = Modifier.fillMaxSize(0.78f),
-        )
-        Canvas(Modifier.fillMaxSize()) {
-            if (slash > 0.001f) {
-                val start = androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.18f)
-                val end = androidx.compose.ui.geometry.Offset(
-                    size.width * (0.18f + 0.64f * slash),
-                    size.height * (0.18f + 0.64f * slash),
-                )
-                drawLine(
-                    color = ink,
-                    start = start,
-                    end = end,
-                    strokeWidth = 1.8.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
+    Canvas(modifier.size(iconSize)) {
+        val w = size.width
+        val h = size.height
+        // 喇叭主体：矩形音箱 + 右侧锥形
+        val body = Path().apply {
+            moveTo(w * 0.14f, h * 0.40f)
+            lineTo(w * 0.27f, h * 0.40f)
+            lineTo(w * 0.40f, h * 0.27f)
+            lineTo(w * 0.40f, h * 0.73f)
+            lineTo(w * 0.27f, h * 0.60f)
+            lineTo(w * 0.14f, h * 0.60f)
+            close()
+        }
+        drawPath(body, ink)
+        // 两道音波：以喇叭口为圆心向右展开
+        val cx = w * 0.38f
+        val cy = h * 0.5f
+        for (i in 0 until count) {
+            val r = w * (0.22f + 0.13f * i)
+            drawArc(
+                color = ink,
+                startAngle = -55f,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r),
+                size = Size(2 * r, 2 * r),
+                style = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+        if (muted && slash > 0.001f) {
+            drawLine(
+                color = ink,
+                start = Offset(w * 0.12f, h * 0.18f),
+                end = Offset(w * (0.12f + 0.76f * slash), h * (0.18f + 0.64f * slash)),
+                strokeWidth = 1.6.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
         }
     }
 }

@@ -21,11 +21,11 @@
 - 入口：对话页回答操作行「分享」/ 长按菜单「分享」/ 侧栏会话菜单。
 - 渲染：`ui/components/ShareCard.kt` → `ShareImage.render()`：
   - 1080px 宽、白色背景、56px 边距；
-  - 顶部品牌块 + 「DeepSeek ChatBot」+ 会话标题 + 时间；
+  - 顶部品牌块 + 「ChatBot for DeepSeek」+ 会话标题 + 时间；
   - 用户问题右对齐（浅蓝 #EDF3FE 气泡），回答左对齐（浅灰 #F7F8FA 气泡）；
   - 去掉 Markdown 强记号（标题 `#`、粗体 `**`、行内代码、链接语法），代码块以「〔代码块〕」占位；
   - 高度上限 16000px，超出截断并注明「（内容较长，已截断）」；
-  - 页脚注明「由 DeepSeek ChatBot 生成 · 非官方客户端」（防止误认为官方内容）。
+  - 页脚注明「由 ChatBot for DeepSeek 生成 · 非官方客户端」（防止误认为官方内容）。
 - 输出：`cache/shared/share_<ts>.png`，`FileProvider` + `ACTION_SEND image/png` 走系统分享面板。
 - 失败回退：自动改为文本分享并 Toast 提示。
 
