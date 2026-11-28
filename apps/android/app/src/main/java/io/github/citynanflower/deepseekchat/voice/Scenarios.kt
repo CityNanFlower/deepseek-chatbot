@@ -5,7 +5,12 @@ package io.github.citynanflower.deepseekchat.voice
  * - 只对语音轮生效；通过 system 尾注注入，不写入会话快照；
  * - 自由聊天不附加任何提示。
  */
-enum class VoiceScenario(val id: String, val label: String, val desc: String, val prompt: String) {
+enum class VoiceScenario(
+    val id: String,
+    private val labelZh: String,
+    private val descZh: String,
+    private val promptZh: String,
+) {
     Free("free", "自由聊天", "自然对话，随口聊", ""),
     Interview(
         "interview",
@@ -36,6 +41,11 @@ enum class VoiceScenario(val id: String, val label: String, val desc: String, va
             "并在每轮末尾用中文给出一处最值得改进的表达（语法/用词/地道度），然后继续对话。难度跟随用户水平。",
     ),
     ;
+
+    /** 语言切换后重新取值，避免枚举在类加载时冻结语言。 */
+    val label: String get() = io.github.citynanflower.deepseekchat.ui.i18n.tr(labelZh)
+    val desc: String get() = io.github.citynanflower.deepseekchat.ui.i18n.tr(descZh)
+    val prompt: String get() = io.github.citynanflower.deepseekchat.ui.i18n.tr(promptZh)
 
     companion object {
         val DEFAULT = Free

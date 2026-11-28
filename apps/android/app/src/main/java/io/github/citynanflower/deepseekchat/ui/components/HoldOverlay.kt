@@ -55,6 +55,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 按住说话录音遮罩。
@@ -510,7 +511,7 @@ fun HoldOverlay(
             val restingText = if (dark) Color(0xFFD8E6FF) else Color(0xFFEAF3FF)
             val armedText = if (dark) Color(0xFFFFB4B4) else Color(0xFFFF6565)
             Text(
-                text = if (armed) "松手取消" else "松手发送，上滑取消",
+                text = if (armed) tr("松手取消") else tr("松手发送，上滑取消"),
                 color = lerp(restingText, armedText, armedF),
                 fontSize = 13.sp,
                 lineHeight = 18.sp,

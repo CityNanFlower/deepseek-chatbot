@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /** 语音通话阶段（对齐 Web voice/callStore.ts 的 VoiceCallPhase） */
 enum class VoiceCallPhase { Idle, Listening, Transcribing, Thinking, Speaking }
@@ -67,6 +68,10 @@ class VoiceCallManager(private val vm: ChatViewModel) {
         DsHaptics.perform(vm.appContext, pattern, vm.state.value.settings.haptics)
     }
 
+    /** 朗读播放音量包络（CallSpeaker 回调写入），回答期间驱动球体缩放 */
+    private var speakLevel = 0f
+    private var speakLevelAt = 0L
+
     /** 正常说话阈值（与 ContinuousRecorder 默认一致） */
     private val speechThreshold = ContinuousRecorder.SPEECH_RMS
     /** 回答播放期间提高阈值，降低扬声器回声误触发 */
@@ -90,12 +95,12 @@ class VoiceCallManager(private val vm: ChatViewModel) {
     fun open(): Boolean {
         if (_state.value.open) return true
         if (!vm.state.value.hasApiKey) {
-            vm.notify("请先在设置中填写 API Key")
+            vm.notify(tr("请先在设置中填写 API Key"))
             return false
         }
         if (vm.state.value.importing) return false
         if (vm.state.value.streaming) {
-            vm.notify("当前正在生成回复，请稍候再试")
+            vm.notify(tr("当前正在生成回复，请稍候再试"))
             return false
         }
         vm.stopReadAloud()
@@ -166,6 +171,7 @@ class VoiceCallManager(private val vm: ChatViewModel) {
         speaker?.stop()
         speaker = null
         assistantActive = false
+        speakLevel = 0f
         setThreshold(false)
     }
 
@@ -191,7 +197,8 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                 }
             },
             onLevel = { level ->
-                if (_state.value.open) {
+                // 回答播放期间改用朗读包络（麦克风此时近静音），避免球体不动
+                if (_state.value.open && !assistantActive) {
                     patch { it.copy(level = (level / 0.15f).coerceAtMost(1f)) }
                 }
             },
@@ -207,7 +214,13 @@ class VoiceCallManager(private val vm: ChatViewModel) {
             patch {
                 it.copy(
                     micEnabled = enabled,
-                    phase = if (enabled) phaseForMic() else VoiceCallPhase.Idle,
+                    // 注意：phaseForMic() 读的是 _state.value（旧值），此时 micEnabled 尚未写回，
+                    // 直接调用会把 phase 算错（Listening 文案 + 静音图标）。这里显式推导。
+                    phase = when {
+                        !enabled -> VoiceCallPhase.Idle
+                        assistantActive -> it.phase
+                        else -> VoiceCallPhase.Listening
+                    },
                 )
             }
         }
@@ -215,9 +228,9 @@ class VoiceCallManager(private val vm: ChatViewModel) {
 
     private fun handleRecorderError() {
         patch {
-            it.copy(micEnabled = false, phase = phaseForMic())
+            it.copy(micEnabled = false, phase = VoiceCallPhase.Idle)
         }
-        vm.notify("麦克风启动失败，请检查权限或设备")
+        vm.notify(tr("麦克风启动失败，请检查权限或设备"))
     }
 
     /** 麦克风开关：关闭时释放音轨；打开时重新获取 */
@@ -228,7 +241,11 @@ class VoiceCallManager(private val vm: ChatViewModel) {
             if (_state.value.micEnabled) {
                 withContext(Dispatchers.IO) { recorder.setEnabled(false) }
                 patch {
-                    it.copy(micEnabled = false, phase = phaseForMic(), level = 0f)
+                    it.copy(
+                        micEnabled = false,
+                        phase = if (assistantActive) it.phase else VoiceCallPhase.Idle,
+                        level = 0f,
+                    )
                 }
             } else {
                 val enabled = withContext(Dispatchers.IO) { recorder.setEnabled(true) }
@@ -236,7 +253,11 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                 patch {
                     it.copy(
                         micEnabled = enabled,
-                        phase = if (enabled) phaseForMic() else VoiceCallPhase.Idle,
+                        phase = when {
+                            !enabled -> VoiceCallPhase.Idle
+                            assistantActive -> it.phase
+                            else -> VoiceCallPhase.Listening
+                        },
                     )
                 }
             }
@@ -262,7 +283,7 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                 try {
                     val apiKey = vm.apiKey() ?: run {
                         patch { it.copy(phase = phaseForMic()) }
-                        vm.notify("请先在设置中填写 API Key")
+                        vm.notify(tr("请先在设置中填写 API Key"))
                         return
                     }
                     val text = withContext(Dispatchers.IO) {
@@ -271,7 +292,7 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                     if (!_state.value.open || operation != currentOperation) continue
                     if (text.isBlank()) {
                         patch { it.copy(phase = phaseForMic()) }
-                        vm.notify("未识别到语音内容")
+                        vm.notify(tr("未识别到语音内容"))
                         haptics(HapticPattern.Warning)
                         continue
                     }
@@ -282,7 +303,7 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                     if (_state.value.open && operation == currentOperation) {
                         patch { it.copy(phase = phaseForMic()) }
                         haptics(HapticPattern.Error)
-                        vm.notify("语音识别失败，请稍后再试")
+                        vm.notify(tr("语音识别失败，请稍后再试"))
                     }
                 }
             }
@@ -308,7 +329,7 @@ class VoiceCallManager(private val vm: ChatViewModel) {
         }
         if (sessionId == null) {
             patch { it.copy(phase = phaseForMic()) }
-            vm.notify("回答生成失败，请重试")
+            vm.notify(tr("回答生成失败，请重试"))
             return false
         }
         trackedSessionId = sessionId
@@ -330,10 +351,14 @@ class VoiceCallManager(private val vm: ChatViewModel) {
             onError = {
                 if (!ttsErrorShown) {
                     ttsErrorShown = true
-                    vm.notify("语音合成失败，请稍后再试")
+                    vm.notify(tr("语音合成失败，请稍后再试"))
                 }
             },
             onEnded = { completion.complete(Unit) },
+            onLevel = { rms ->
+                speakLevel = (rms / 0.15f).coerceAtMost(1f)
+                speakLevelAt = System.currentTimeMillis()
+            },
         )
         this.speaker = speaker
         followReply(speaker, sessionId, completion)
@@ -376,7 +401,7 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                         if (last?.status == "error") {
                             releaseAssistant()
                             patch { it.copy(phase = phaseForMic()) }
-                            vm.notify("回答生成失败，请重试")
+                            vm.notify(tr("回答生成失败，请重试"))
                             haptics(HapticPattern.Error)
                             break
                         }
@@ -388,6 +413,11 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                         patch { it.copy(phase = phaseForMic()) }
                         break
                     }
+                }
+                // 朗读包络 → 球体缩放；句间空隙（>150ms 无新块）平滑回落
+                if (assistantActive) {
+                    val fresh = System.currentTimeMillis() - speakLevelAt < 150
+                    patch { it.copy(level = if (fresh) speakLevel else it.level * 0.8f) }
                 }
                 delay(60)
             }

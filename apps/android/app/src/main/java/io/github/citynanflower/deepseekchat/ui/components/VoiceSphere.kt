@@ -1,68 +1,198 @@
 package io.github.citynanflower.deepseekchat.ui.components
 
-import android.graphics.BlurMaskFilter
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.SweepGradient
+import android.graphics.RuntimeShader
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.citynanflower.deepseekchat.R
 import io.github.citynanflower.deepseekchat.voice.VoiceCallPhase
-
-/** 音色配色（对齐 Web global.css 的 --ds-voice-* 变量） */
-private data class VoicePalette(val a: Color, val b: Color, val c: Color, val glow: Color)
-
-private val STELLA = VoicePalette(
-    a = Color(0xFFFDF3D4),
-    b = Color(0xFFEFD28C),
-    c = Color(0xFFCF9D1E),
-    glow = Color(0x8CE9B83A),
-)
-private val TIDE = VoicePalette(
-    a = Color(0xFFA9C6D3),
-    b = Color(0xFF5F8EA4),
-    c = Color(0xFF24505F),
-    glow = Color(0x80335D6E),
-)
-
-private fun argb(color: Color, alpha: Float): Int {
-    // 保留原色的透明度再乘以系数（compose Color 无公开 alpha 属性，从 ARGB 提取）
-    val existing = (color.toArgb() ushr 24) / 255f
-    return color.copy(alpha = existing * alpha).toArgb()
-}
+import kotlin.math.roundToInt
 
 /**
- * 语音通话的流体球（对齐 Web VoiceSphere.module.css）：
- * - 外层光晕随状态呼吸/旋转，内部三层模糊墨团持续流动（screen 混合）；
- * - 音色映射两套配色（stella 黄 / tide 青蓝），与 TTS 音色一致；
- * - level 驱动轻微缩放（0.16s ease-out），不依赖纹理。
+ * 音色配色（用户拍板）：
+ * - 海星（女声）= 黄色系；暗潮（男声）= 深蓝色系。
+ * core 亮核 / mid 主体 / deep 暗部 / accent 流动彩墨 / halo 外光晕。
  */
+private data class VoicePalette(
+    val core: Color,
+    val mid: Color,
+    val deep: Color,
+    val accent: Color,
+    val halo: Color,
+)
+
+private val STELLA = VoicePalette(
+    core = Color(0xFFFFF3C4),
+    mid = Color(0xFFFFC94D),
+    deep = Color(0xFF8A5408),
+    accent = Color(0xFFFF9F45),
+    halo = Color(0xFFFFC94D),
+)
+
+private val TIDE = VoicePalette(
+    core = Color(0xFFDCE8FF),
+    mid = Color(0xFF3355C2),
+    deep = Color(0xFF04101F),
+    accent = Color(0xFF6FA8FF),
+    halo = Color(0xFF4D6BFE),
+)
+
+/**
+ * 墨染流体球 AGSL（2D 水彩/墨染质感，与语音遮罩同一套做法：RuntimeShader + 预乘 alpha 输出）：
+ * - 轮廓：双尺度角度噪声（大起伏 + 湿边细渗丝），边缘 0.30r 羽化 + 极轻颗粒 → 模糊边界、形状清楚；
+ * - 内部：两层 domain-warp fbm 做墨色流动，压缩对比后只走「主色 → 亮核」两阶干净色阶；
+ *   暗部仅边缘收边、彩墨极少量点缀 → 填充清晰、色相干净；
+ *   `swirl` 让噪声域整体旋转（Thinking 涡流），`time` 由 CPU 按相位速度积分，切换相位不跳变；
+ * - 无高光、无 3D  shading：中心仅极弱提亮，保持平面墨染感（避免「塑料球」）；
+ * - 音量：level 放大半径（+18%）与轮廓扰动（说话时变大、边界更翻涌）；
+ * - energy：相位能量（0=Idle … 1=Speaking），驱动光晕/彩墨强度；
+ * - 输出预乘颜色（非预乘会导致整块白色，这是之前失败的关键）。
+ */
+private val FLUID_SPHERE_AGSL = """
+uniform float2 resolution;
+uniform float2 center;
+uniform float radius;
+uniform float time;
+uniform float level;
+uniform float energy;
+uniform float swirl;
+uniform float3 colCore;
+uniform float3 colMid;
+uniform float3 colDeep;
+uniform float3 colAccent;
+uniform float3 colHalo;
+
+float hash(float2 p) {
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash(i), hash(i + float2(1.0, 0.0)), u.x),
+        mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x),
+        u.y
+    );
+}
+
+float fbm(float2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = p * 2.03 + float2(1.7, 9.2);
+        a *= 0.5;
+    }
+    return v;
+}
+
+half4 main(float2 frag) {
+    float2 res = max(resolution, float2(1.0));
+    float r = max(radius, 1.0);
+    float2 uv = (frag - center) / r;
+    float d = length(uv);
+    float ang = atan(uv.y, uv.x);
+    float t = time;
+
+    // 有机轮廓：大尺度起伏 + 细尺度湿边渗丝（音量越大越翻涌）；
+    // 幅度受限：edgeR + 羽化 + 光晕窗必须 ≤ 1.0（画布安全半径）
+    float wob = fbm(float2(cos(ang) * 1.5 + t * 0.10, sin(ang) * 1.5 - t * 0.07)) - 0.5;
+    float fringe = noise(float2(cos(ang) * 4.5 - t * 0.16, sin(ang) * 4.5 + t * 0.12)) - 0.5;
+    float edgeR = 0.80 + wob * (0.10 + level * 0.06) + fringe * (0.02 + level * 0.02);
+    // 远处直接丢弃。注意：画布半宽 = 1.25r/scale（scale 最大 1.21 → 1.03r），
+    // 所有输出必须在 d ≤ 1.0 内归零，否则会被画布裁出方形硬边
+    if (d > 1.02) return float4(0.0);
+    // 模糊边界：0.16r 羽化（墨在水中晕开），无硬边但形状清楚
+    float body = smoothstep(edgeR + 0.10, edgeR - 0.06, d);
+    // 边缘极轻颗粒：保留一点渗化感，不破坏干净填充
+    body *= 0.96 + 0.04 * noise(uv * 9.0 + float2(t * 0.20, -t * 0.15));
+
+    // 内部流动：低频大块墨团，两层缓慢交错；
+    // swirl 旋转噪声域 → Thinking 时整团墨色缓慢涡旋
+    float2 q = uv * 1.15;
+    float cs = cos(swirl);
+    float sn = sin(swirl);
+    q = float2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
+    float n1 = fbm(q + float2(t * 0.34, -t * 0.26));
+    float n2 = fbm(q * 1.25 + float2(-t * 0.28, t * 0.32) + n1 * 0.85);
+    // 压缩对比：墨场只留大尺度明暗起伏，避免碎斑显脏
+    float ink = clamp(0.5 + (n1 * 0.7 + n2 * 0.3 - 0.5) * 0.62, 0.0, 1.0);
+
+    // 干净两阶墨染：主色 → 亮核 wash（大色块平滑过渡，不混第三色）
+    float3 col = mix(colMid, colCore, smoothstep(0.30, 0.80, ink));
+    // 暗部只作边缘收边：让填充「立得住」，内部保持纯净
+    col = mix(col, colDeep, smoothstep(0.58, 0.88, d) * 0.50);
+    // 彩墨仅极少量渗染（保持色相干净）
+    col = mix(col, colAccent, smoothstep(0.84, 1.0, n2) * 0.10);
+
+    // 2D 哑光：中心弱提亮（无高光、无立体 shading，避免塑料球感）
+    col = mix(col, colCore, (1.0 - smoothstep(0.0, 0.95, d)) * 0.16);
+
+    // 外光晕：颜料晕入水中的弥散圈，随能量与音量呼吸；
+    // 乘 smoothstep 窗 → 在截断半径处严格归零（否则 alpha 硬跳变会被画布裁成方形残留）
+    float halo = exp(-max(d - edgeR, 0.0) * 4.5) * (0.10 + level * 0.14 + energy * 0.06);
+    halo *= 1.0 - smoothstep(0.86, 1.00, d);
+    col = mix(col, colHalo, halo * 0.55);
+
+    float alpha = body + halo * 0.55;
+    alpha = clamp(alpha, 0.0, 1.0);
+    // 预乘 alpha（Skia RuntimeShader 语义）
+    return half4(col * alpha, alpha);
+}
+"""
+
+/** 相位 → 内部流速倍率（设计文档 §2.1：Idle 慢、Listening 中、Speaking 快） */
+private fun flowSpeedOf(phase: VoiceCallPhase): Float = when (phase) {
+    VoiceCallPhase.Speaking -> 2.6f
+    VoiceCallPhase.Listening -> 1.15f
+    VoiceCallPhase.Transcribing -> 1.7f
+    VoiceCallPhase.Thinking -> 1.5f
+    VoiceCallPhase.Idle -> 0.55f
+}
+
+/** 相位 → 能量（驱动光晕/高光/彩墨强度与背景联动） */
+private fun energyOf(phase: VoiceCallPhase): Float = when (phase) {
+    VoiceCallPhase.Speaking -> 1f
+    VoiceCallPhase.Thinking -> 0.55f
+    VoiceCallPhase.Transcribing -> 0.45f
+    VoiceCallPhase.Listening -> 0.3f
+    VoiceCallPhase.Idle -> 0f
+}
+
 @Composable
 fun VoiceSphere(
     phase: VoiceCallPhase,
@@ -72,351 +202,327 @@ fun VoiceSphere(
     light: Boolean = false,
 ) {
     val palette = if (voice == "tide") TIDE else STELLA
-    val orbBorder = if (light) Color(0x524678DC) else Color(0x8CFFFFFF)
-    val insetDark = Color(0x5708123A)
-    val insetLight = Color(0x52FFFFFF)
-    val rimGlow = Color(0x2996C8FF)
 
-    // ---------- 动画 ----------
+    // ---- 相位参数平滑过渡（设计文档 §2.5：速度 600ms 插值，不瞬切） ----
+    val flowSpeed by animateFloatAsState(
+        targetValue = flowSpeedOf(phase),
+        animationSpec = tween(600, easing = EaseInOut),
+        label = "flow-speed",
+    )
+    val energy by animateFloatAsState(
+        targetValue = energyOf(phase),
+        animationSpec = tween(600, easing = EaseInOut),
+        label = "energy",
+    )
+    val swirlSpeed by animateFloatAsState(
+        targetValue = if (phase == VoiceCallPhase.Thinking) 0.55f else 0f,
+        animationSpec = tween(900, easing = EaseInOut),
+        label = "swirl-speed",
+    )
+
     val haloDuration = when (phase) {
         VoiceCallPhase.Speaking -> 1300
         VoiceCallPhase.Listening -> 2200
         VoiceCallPhase.Transcribing -> 1400
         else -> 6000
     }
-    val haloTransition = rememberInfiniteTransition(label = "halo")
-    val haloBreath by haloTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(haloDuration, easing = EaseInOut), RepeatMode.Reverse),
-        label = "halo-breath",
-    )
-    val haloSpin by haloTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
-        label = "halo-spin",
-    )
-
-    // 三层墨团时长随状态变化（对齐 CSS 各 phase 的 animation-duration）
-    val (dA, dB, dC) = when (phase) {
-        VoiceCallPhase.Speaking -> Triple(2600, 2200, 1900)
-        VoiceCallPhase.Listening -> Triple(7000, 6000, 5000)
-        VoiceCallPhase.Thinking, VoiceCallPhase.Transcribing -> Triple(8000, 8000, 8000)
-        else -> Triple(14000, 12000, 10000)
-    }
-    val flowTransition = rememberInfiniteTransition(label = "flow")
-    val flowA by flowTransition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "voice")
+    val breath by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(dA, easing = EaseInOut), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(haloDuration, easing = EaseInOut), RepeatMode.Reverse),
+        label = "breath",
+    )
+    val flowA by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(if (phase == VoiceCallPhase.Speaking) 5200 else 11000, easing = EaseInOut),
+            RepeatMode.Reverse,
+        ),
         label = "flow-a",
     )
-    val flowB by flowTransition.animateFloat(
+    val flowB by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(dB, easing = EaseInOut), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(
+            tween(if (phase == VoiceCallPhase.Speaking) 4200 else 14000, easing = EaseInOut),
+            RepeatMode.Reverse,
+        ),
         label = "flow-b",
     )
-    val flowC by flowTransition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(dC, easing = EaseInOut), RepeatMode.Reverse),
-        label = "flow-c",
+    val spin by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing)),
+        label = "spin",
     )
-    // mist：rotate -8→10、scale 1→1.08、opacity .7→.95（13s）
-    val mist by flowTransition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(13000, easing = EaseInOut), RepeatMode.Reverse),
-        label = "mist",
-    )
-    val pulseTransition = rememberInfiniteTransition(label = "pulse")
-    val speakPulse by pulseTransition.animateFloat(
+    val pulse by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1500, easing = EaseInOut), RepeatMode.Reverse),
-        label = "speak-pulse",
+        label = "pulse",
     )
-    val transcribePulse by pulseTransition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1700, easing = EaseInOut), RepeatMode.Reverse),
-        label = "transcribe-pulse",
-    )
-    // level 平滑（0.16s ease-out）
-    val smoothLevel by animateFloatAsState(
-        targetValue = level.coerceIn(0f, 1f),
-        animationSpec = tween(160),
-        label = "level",
-    )
+    // 音量包络：起音快（90ms）、衰减慢（320ms）→ 说话脉动跟手、停顿回落柔和
+    val smoothLevel = remember { Animatable(0f) }
+    LaunchedEffect(level) {
+        val target = level.coerceIn(0f, 1f)
+        val rising = target > smoothLevel.value
+        smoothLevel.animateTo(
+            targetValue = target,
+            animationSpec = tween(if (rising) 90 else 320, easing = EaseOut),
+        )
+    }
 
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
-    val blurPx = with(LocalDensity.current) { 22.dp.toPx() }
-    val haloBlurPx = with(LocalDensity.current) { 20.dp.toPx() }
-    val thinkingHaloBlurPx = with(LocalDensity.current) { 12.dp.toPx() }
+    // ---- 入场：scale 0.86→1.0（spring ζ≈0.8）+ 淡入 240ms（设计文档 §2.5） ----
+    val entranceScale = remember { Animatable(0.86f) }
+    val entranceAlpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        entranceAlpha.animateTo(1f, tween(240, easing = EaseOut))
+    }
+    LaunchedEffect(Unit) {
+        entranceScale.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 260f))
+    }
 
-    Box(modifier.onSizeChanged { canvasSize = it }) {
+    val density = LocalDensity.current
+    val sphereShader = remember {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            runCatching { RuntimeShader(FLUID_SPHERE_AGSL) }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val paint = remember { Paint().apply { isAntiAlias = true } }
+    // 着色器时间积分器：time += dt * flowSpeed，swirl += dt * swirlSpeed。
+    // 相位切换只改速度、不改时间 → 流动连续无跳变。
+    val lastNanos = remember { longArrayOf(0L) }
+    val clock = remember { floatArrayOf(0f, 0f) } // [flowTime, swirlAngle]
+
+    // 低版本回退：彩色墨染贴图
+    val context = LocalContext.current
+    val tideVoice = voice == "tide"
+    val inkMain = remember(tideVoice) {
+        android.graphics.BitmapFactory.decodeResource(
+            context.resources,
+            if (tideVoice) R.drawable.voice_ink_tide_main else R.drawable.voice_ink_stella_main,
+        ).asImageBitmap()
+    }
+    val inkFlow = remember(tideVoice) {
+        android.graphics.BitmapFactory.decodeResource(
+            context.resources,
+            if (tideVoice) R.drawable.voice_ink_tide_flow else R.drawable.voice_ink_stella_flow,
+        ).asImageBitmap()
+    }
+    val inkDeep = remember(tideVoice) {
+        android.graphics.BitmapFactory.decodeResource(
+            context.resources,
+            if (tideVoice) R.drawable.voice_ink_tide_deep else R.drawable.voice_ink_stella_deep,
+        ).asImageBitmap()
+    }
+    val inkEdge = remember(tideVoice) {
+        android.graphics.BitmapFactory.decodeResource(
+            context.resources,
+            if (tideVoice) R.drawable.voice_ink_tide_edge else R.drawable.voice_ink_stella_edge,
+        ).asImageBitmap()
+    }
+    val blurPx = with(density) { 2.dp.toPx() }
+    val blurSupported = android.os.Build.VERSION.SDK_INT >= 31
+
+    Box(
+        modifier
+            .graphicsLayer {
+                scaleX = entranceScale.value
+                scaleY = entranceScale.value
+                alpha = entranceAlpha.value
+            },
+    ) {
+        val idle = 0.95f + breath * 0.05f
+        // 音量驱动半径 +18%：说话时明显变大、停顿回落（2D 墨染球的「呼吸」）
+        val gain = smoothLevel.value * 0.18f
+        val speakGain = if (phase == VoiceCallPhase.Speaking) pulse * 0.03f else 0f
+        val scale = idle + gain + speakGain
+
+        if (sphereShader != null) {
+            // ---------- AGSL 流体球 ----------
+            Canvas(Modifier.matchParentSize()) {
+                val side = minOf(size.width, size.height).toFloat()
+                if (side <= 0f) return@Canvas
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                // 0.34：着色器安全半径 1.0r + 画布余量，任何 scale 下都不会被裁出方边
+                val radius = side * 0.34f * scale
+                // 按相位速度积分时间（首帧 dt=0）
+                val now = System.nanoTime()
+                val last = lastNanos[0]
+                val dt = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                lastNanos[0] = now
+                clock[0] += dt * flowSpeed
+                clock[1] += dt * swirlSpeed
+                sphereShader.setFloatUniform("resolution", size.width, size.height)
+                sphereShader.setFloatUniform("center", cx, cy)
+                sphereShader.setFloatUniform("radius", radius)
+                sphereShader.setFloatUniform("time", clock[0])
+                sphereShader.setFloatUniform("level", smoothLevel.value)
+                sphereShader.setFloatUniform("energy", energy)
+                sphereShader.setFloatUniform("swirl", clock[1])
+                sphereShader.setFloatUniform(
+                    "colCore", palette.core.red, palette.core.green, palette.core.blue,
+                )
+                sphereShader.setFloatUniform(
+                    "colMid", palette.mid.red, palette.mid.green, palette.mid.blue,
+                )
+                sphereShader.setFloatUniform(
+                    "colDeep", palette.deep.red, palette.deep.green, palette.deep.blue,
+                )
+                sphereShader.setFloatUniform(
+                    "colAccent", palette.accent.red, palette.accent.green, palette.accent.blue,
+                )
+                sphereShader.setFloatUniform(
+                    "colHalo", palette.halo.red, palette.halo.green, palette.halo.blue,
+                )
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.shader = sphereShader
+                drawContext.canvas.nativeCanvas.drawRect(
+                    0f, 0f, size.width, size.height, paint,
+                )
+                paint.shader = null
+            }
+        } else {
+            // ---------- 回退：实心底 + 彩色墨染贴图 ----------
+            Canvas(
+                Modifier.matchParentSize().let { base ->
+                    if (blurSupported) {
+                        base.graphicsLayer {
+                            renderEffect = BlurEffect(blurPx, blurPx, TileMode.Decal)
+                        }
+                    } else base
+                },
+            ) {
+                val side = minOf(size.width, size.height).toFloat()
+                if (side <= 0f) return@Canvas
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val r = side * 0.34f * scale
+                drawCircle(
+                    color = palette.halo.copy(alpha = 0.10f + breath * 0.05f + smoothLevel.value * 0.05f),
+                    radius = r * 1.30f,
+                    center = Offset(cx, cy),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            palette.core.copy(alpha = if (light) 0.72f else 0.86f),
+                            palette.mid.copy(alpha = if (light) 0.84f else 0.90f),
+                            palette.deep.copy(alpha = if (light) 0.52f else 0.62f),
+                            palette.deep.copy(alpha = 0f),
+                        ),
+                        center = Offset(cx - r * 0.08f, cy - r * 0.10f),
+                        radius = r * 1.05f,
+                    ),
+                    radius = r * 1.05f,
+                    center = Offset(cx, cy),
+                )
+                fun layer(
+                    bmp: ImageBitmap,
+                    alpha: Float,
+                    rotDeg: Float,
+                    sc: Float,
+                    dx: Float,
+                    dy: Float,
+                    blend: BlendMode,
+                ) {
+                    val half = r * sc
+                    val c = Offset(cx + r * dx, cy + r * dy)
+                    rotate(rotDeg, pivot = c) {
+                        drawImage(
+                            image = bmp,
+                            dstOffset = IntOffset(
+                                (c.x - half).roundToInt(),
+                                (c.y - half).roundToInt(),
+                            ),
+                            dstSize = IntSize(
+                                (half * 2f).roundToInt(),
+                                (half * 2f).roundToInt(),
+                            ),
+                            alpha = alpha,
+                            blendMode = blend,
+                        )
+                    }
+                }
+                val fa = flowA - 0.5f
+                val fb = flowB - 0.5f
+                layer(inkMain, 0.95f, spin * 0.15f + fa * 12f, 1.02f, fa * 0.04f, fb * 0.03f, BlendMode.SrcOver)
+                layer(inkFlow, 0.80f, -spin * 0.22f + fb * 18f, 0.84f, -0.06f + fa * 0.06f, -0.07f + fb * 0.05f, BlendMode.Screen)
+                layer(inkEdge, 0.55f, spin * 0.30f + fb * 22f, 0.72f, 0.07f + fb * 0.08f, 0.05f + fa * 0.07f, BlendMode.Screen)
+                layer(inkDeep, 0.55f, -spin * 0.12f - fb * 14f, 1.04f, 0.05f + fb * 0.05f, 0.08f + fb * 0.05f, BlendMode.SrcOver)
+                layer(inkEdge, 0.42f, spin * 0.08f + fb * 10f, 1.14f, fb * 0.05f, fa * 0.05f, BlendMode.Screen)
+            }
+        }
+
+        // ---- 状态化光效：全部柔边，无硬描边（设计文档 §2.1） ----
         Canvas(Modifier.matchParentSize()) {
-            val side = minOf(canvasSize.width, canvasSize.height).toFloat()
+            val side = minOf(size.width, size.height).toFloat()
             if (side <= 0f) return@Canvas
-            val cx = side / 2f
-            val cy = side / 2f
-            // 留出边缘羽化空间：球体不再贴边
-            val radius = side * 0.42f
-            val blobRadius = radius * 0.78f
-            // 边界羽化（流体感的关键：轮廓像墨水在水中化开，而不是硬圆）
-            val edgeBlurPx = 24.dp.toPx()
-            val paint = Paint().apply { isAntiAlias = true }
-            val native = drawContext.canvas.nativeCanvas
-
-            // ---------- 光晕（球体后方） ----------
-            if (phase == VoiceCallPhase.Thinking) {
-                native.save()
-                native.translate(cx, cy)
-                native.rotate(haloSpin)
-                paint.reset()
-                paint.isAntiAlias = true
-                paint.maskFilter = BlurMaskFilter(thinkingHaloBlurPx, BlurMaskFilter.Blur.NORMAL)
-                paint.shader = SweepGradient(
-                    0f, 0f,
-                    intArrayOf(
-                        argb(palette.glow, 0f),
-                        argb(palette.glow, 1f),
-                        argb(palette.glow, 0f),
-                        argb(palette.glow, 0f),
-                    ),
-                    floatArrayOf(0f, 0.18f, 0.38f, 1f),
-                )
-                native.drawCircle(0f, 0f, radius * 1.32f, paint)
-                native.restore()
-            } else {
-                val glowAlpha = 0.45f + haloBreath * 0.35f
-                paint.reset()
-                paint.isAntiAlias = true
-                paint.maskFilter = BlurMaskFilter(haloBlurPx, BlurMaskFilter.Blur.NORMAL)
-                paint.shader = RadialGradient(
-                    cx, cy, radius * 0.66f,
-                    argb(palette.glow, glowAlpha),
-                    argb(palette.glow, 0f),
-                    Shader.TileMode.CLAMP,
-                )
-                val haloScale = 0.96f + haloBreath * 0.09f
-                native.save()
-                native.scale(haloScale, haloScale, cx, cy)
-                native.drawCircle(cx, cy, radius * 0.66f, paint)
-                native.restore()
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = side * 0.34f * scale
+            when (phase) {
+                VoiceCallPhase.Thinking -> {
+                    // 思考彗星：sweep 渐变柔弧（尾迹渐隐），替代旧版硬边圆环；
+                    // 内部墨色同时由 shader swirl 涡旋
+                    val arcR = r * 0.94f
+                    val sweep = Brush.sweepGradient(
+                        0f to Color.Transparent,
+                        0.42f to Color.Transparent,
+                        0.72f to palette.halo.copy(alpha = 0.04f),
+                        0.90f to palette.halo.copy(alpha = 0.20f + breath * 0.08f),
+                        0.97f to palette.core.copy(alpha = 0.38f),
+                        1f to Color.Transparent,
+                        center = Offset(cx, cy),
+                    )
+                    rotate(spin * 6f, pivot = Offset(cx, cy)) {
+                        drawCircle(
+                            brush = sweep,
+                            radius = arcR,
+                            center = Offset(cx, cy),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 7.dp.toPx(),
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            ),
+                        )
+                    }
+                }
+                VoiceCallPhase.Speaking -> {
+                    // 外扩涟漪 ×3：错峰发射、渐扩渐隐；音量越大越明显
+                    val strength = 0.35f + smoothLevel.value * 0.65f
+                    for (i in 0..2) {
+                        val p = (pulse + i / 3f) % 1f
+                        val fade = (1f - p) * (1f - p)
+                        drawCircle(
+                            color = palette.halo.copy(alpha = 0.20f * fade * strength),
+                            radius = r * (0.86f + p * 0.12f),
+                            center = Offset(cx, cy),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = (1.2f + 2.2f * (1f - p)).dp.toPx(),
+                            ),
+                        )
+                    }
+                }
+                VoiceCallPhase.Listening -> {
+                    // 聆听呼吸光环：随音量与呼吸明暗（柔边径向渐变，无硬圈）
+                    val glow = 0.05f + smoothLevel.value * 0.10f + breath * 0.03f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                palette.halo.copy(alpha = glow),
+                                Color.Transparent,
+                            ),
+                            center = Offset(cx, cy),
+                            radius = r * 1.0f,
+                        ),
+                        radius = r * 1.0f,
+                        center = Offset(cx, cy),
+                    )
+                }
+                else -> Unit
             }
-
-            // ---------- 球体 ----------
-            val baseScale = 1f + smoothLevel * 0.035f
-            val scale = when (phase) {
-                VoiceCallPhase.Speaking -> baseScale + speakPulse * (0.03f + smoothLevel * 0.015f)
-                else -> baseScale
-            }
-            native.save()
-            native.scale(scale, scale, cx, cy)
-
-            // 有机轮廓：三个错位的椭圆叠加（随流体相位轻移），再整体羽化
-            val wobbleA = (flowA - 0.5f) * radius * 0.11f
-            val wobbleB = (flowB - 0.5f) * radius * 0.11f
-            val wobbleC = (flowC - 0.5f) * radius * 0.09f
-            val silhouette = android.graphics.Path().apply {
-                addOval(RectF(cx - radius, cy - radius, cx + radius, cy + radius), android.graphics.Path.Direction.CW)
-                addOval(
-                    RectF(
-                        cx - radius * 0.82f + wobbleA,
-                        cy - radius * 0.96f - wobbleA,
-                        cx + radius * 0.98f + wobbleA,
-                        cy + radius * 0.72f - wobbleA,
-                    ),
-                    android.graphics.Path.Direction.CW,
-                )
-                addOval(
-                    RectF(
-                        cx - radius * 0.96f + wobbleB,
-                        cy - radius * 0.72f + wobbleB,
-                        cx + radius * 0.80f + wobbleB,
-                        cy + radius * 0.98f - wobbleB,
-                    ),
-                    android.graphics.Path.Direction.CW,
-                )
-                addOval(
-                    RectF(
-                        cx - radius * 0.74f + wobbleC,
-                        cy - radius * 0.74f - wobbleC,
-                        cx + radius * 0.99f + wobbleC,
-                        cy + radius * 0.86f - wobbleC,
-                    ),
-                    android.graphics.Path.Direction.CW,
-                )
-            }
-
-            // 整层（含内部渐变）一次性羽化 → 边缘自然虚化
-            native.saveLayer(null, Paint().apply {
-                isAntiAlias = true
-                maskFilter = BlurMaskFilter(edgeBlurPx, BlurMaskFilter.Blur.NORMAL)
-            })
-            native.clipPath(silhouette)
-
-            // 底层：145deg 线性渐变 a → b(46%) → c
-            paint.reset()
-            paint.isAntiAlias = true
-            val angle = Math.toRadians(145.0)
-            val vx = Math.sin(angle).toFloat()
-            val vy = -Math.cos(angle).toFloat() // CSS 0deg 朝上
-            paint.shader = LinearGradient(
-                cx - vx * radius * 0.6f, cy - vy * radius * 0.6f,
-                cx + vx * radius * 0.6f, cy + vy * radius * 0.6f,
-                intArrayOf(argb(palette.a, 1f), argb(palette.b, 1f), argb(palette.c, 1f)),
-                floatArrayOf(0f, 0.46f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            native.drawCircle(cx, cy, radius * 1.02f, paint)
-
-            // 第二层：fluid-c 径向（68% 78% → 透明 64%）
-            paint.shader = RadialGradient(
-                cx + radius * 0.36f, cy + radius * 0.56f, radius * 0.65f,
-                argb(palette.c, 1f), argb(palette.c, 0f),
-                Shader.TileMode.CLAMP,
-            )
-            native.drawCircle(cx + radius * 0.36f, cy + radius * 0.56f, radius * 0.65f, paint)
-
-            // 顶层高光：白 0.95（32% 24%，18% 处淡出）
-            paint.shader = RadialGradient(
-                cx - radius * 0.36f, cy - radius * 0.52f, radius * 0.18f,
-                argb(Color.White, 0.95f), argb(Color.White, 0f),
-                Shader.TileMode.CLAMP,
-            )
-            native.drawCircle(cx - radius * 0.36f, cy - radius * 0.52f, radius * 0.18f, paint)
-
-            // ---------- 三层模糊墨团（screen 混合，模拟流体） ----------
-            paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
-            paint.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
-
-            // fluidA：中心 (19%,21%)；translate(-6%,-4%)*0.78 → (16%,12%)*0.78，rotate -12→24，scale 1→1.14
-            run {
-                val t = flowA
-                val bx = cx + radius * (-0.62f)
-                val by = cy + radius * (-0.58f)
-                native.save()
-                native.translate(bx + blobRadius * (-0.06f + t * 0.22f), by + blobRadius * (-0.04f + t * 0.16f))
-                native.rotate(-12f + t * 36f)
-                val sc = 1f + t * 0.14f
-                native.scale(sc, sc)
-                paint.shader = RadialGradient(
-                    0f, 0f, blobRadius,
-                    argb(palette.a, 0.85f), argb(palette.a, 0f),
-                    Shader.TileMode.CLAMP,
-                )
-                native.drawCircle(0f, 0f, blobRadius, paint)
-                native.restore()
-            }
-            // fluidB：中心 (89%,85%)；translate(8%,10%)*0.78 → (-14%,-12%)*0.78，rotate 18→-22，scale 1.08→0.96
-            run {
-                val t = flowB
-                val bx = cx + radius * 0.78f
-                val by = cy + radius * 0.70f
-                native.save()
-                native.translate(bx + blobRadius * (0.08f - t * 0.22f), by + blobRadius * (0.10f - t * 0.22f))
-                native.rotate(18f - t * 40f)
-                val sc = 1.08f - t * 0.12f
-                native.scale(sc, sc)
-                paint.shader = RadialGradient(
-                    0f, 0f, blobRadius,
-                    argb(palette.b, 0.9f), argb(palette.b, 0f),
-                    Shader.TileMode.CLAMP,
-                )
-                native.drawCircle(0f, 0f, blobRadius, paint)
-                native.restore()
-            }
-            // fluidC：中心 (53%,57%)；translate(-10%,8%)*0.78 → (12%,-10%)*0.78，scale 0.92→1.18
-            run {
-                val t = flowC
-                val bx = cx + radius * 0.06f
-                val by = cy + radius * 0.14f
-                native.save()
-                native.translate(bx + blobRadius * (-0.10f + t * 0.22f), by + blobRadius * (0.08f - t * 0.18f))
-                val sc = 0.92f + t * 0.26f
-                native.scale(sc, sc)
-                paint.shader = RadialGradient(
-                    0f, 0f, blobRadius,
-                    argb(palette.c, 0.55f), argb(palette.c, 0f),
-                    Shader.TileMode.CLAMP,
-                )
-                native.drawCircle(0f, 0f, blobRadius, paint)
-                native.restore()
-            }
-            paint.xfermode = null
-
-            // ---------- mist（soft-light 近似：低透明白色叠加，rotate -8→10） ----------
-            run {
-                val t = mist
-                val rot = -8f + t * 18f
-                val sc = 1f + t * 0.08f
-                val op = 0.7f + t * 0.25f
-                native.save()
-                native.translate(cx, cy)
-                native.rotate(rot)
-                native.scale(sc, sc)
-                native.translate(-cx, -cy)
-                paint.maskFilter = null
-                paint.shader = RadialGradient(
-                    cx, cy - radius * 0.16f, radius * 0.9f,
-                    argb(Color.White, 0.34f * op), argb(Color.White, 0f),
-                    Shader.TileMode.CLAMP,
-                )
-                native.drawCircle(cx, cy - radius * 0.16f, radius * 0.9f, paint)
-                paint.shader = SweepGradient(
-                    cx + radius * 0.1f, cy + radius * 0.2f,
-                    intArrayOf(
-                        argb(Color.White, 0f),
-                        argb(Color.White, 0.12f * op),
-                        argb(Color.White, 0f),
-                    ),
-                    floatArrayOf(0f, 0.22f, 0.45f),
-                )
-                native.drawCircle(cx + radius * 0.1f, cy + radius * 0.2f, radius, paint)
-                native.restore()
-            }
-
-            // ---------- inset 阴影近似：底部深 / 顶部亮 ----------
-            paint.maskFilter = null
-            paint.shader = RadialGradient(
-                cx, cy + radius * 1.15f, radius * 0.75f,
-                argb(insetDark, 1f), argb(insetDark, 0f),
-                Shader.TileMode.CLAMP,
-            )
-            native.drawCircle(cx, cy + radius * 1.15f, radius * 0.75f, paint)
-            paint.shader = RadialGradient(
-                cx, cy - radius * 0.4f, radius * 0.6f,
-                argb(insetLight, 1f), argb(insetLight, 0f),
-                Shader.TileMode.CLAMP,
-            )
-            native.drawCircle(cx, cy - radius * 0.4f, radius * 0.6f, paint)
-
-            // transcribing：亮度/饱和脉动（近似为白色薄纱呼吸）
-            if (phase == VoiceCallPhase.Transcribing) {
-                val a = 0.08f * transcribePulse
-                paint.shader = RadialGradient(
-                    cx, cy, radius,
-                    argb(Color.White, a), argb(Color.White, a),
-                    Shader.TileMode.CLAMP,
-                )
-                native.drawCircle(cx, cy, radius, paint)
-            }
-            // ---------- 边缘光：柔和的内部高光（替代硬描边） ----------
-            paint.reset()
-            paint.isAntiAlias = true
-            paint.shader = RadialGradient(
-                cx, cy, radius,
-                intArrayOf(
-                    argb(Color.White, 0f),
-                    argb(Color.White, 0f),
-                    argb(Color.White, 0.22f),
-                    argb(rimGlow, 0.20f),
-                ),
-                floatArrayOf(0f, 0.74f, 0.93f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            native.drawCircle(cx, cy, radius, paint)
-
-            native.restore() // saveLayer（羽化层）
-            native.restore() // sphere scale
         }
     }
 }

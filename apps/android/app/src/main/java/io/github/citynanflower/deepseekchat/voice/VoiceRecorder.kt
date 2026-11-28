@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 语音输入的一次性录音（对齐 Web services/speech/recorder.ts）：
@@ -81,7 +82,7 @@ class VoiceRecorder private constructor(
                 AudioFormat.ENCODING_PCM_16BIT,
             )
             if (minBuffer <= 0) {
-                throw IllegalStateException("AudioRecord 不可用")
+                throw IllegalStateException(tr("AudioRecord 不可用"))
             }
             // VOICE_COMMUNICATION 打开系统回声消除/降噪（对齐 Web getUserMedia 的约束）；
             // 部分设备不支持时退回 MIC。
@@ -110,7 +111,7 @@ class VoiceRecorder private constructor(
             }
             if (source.state != AudioRecord.STATE_INITIALIZED) {
                 source.release()
-                throw SecurityException("无法访问麦克风")
+                throw SecurityException(tr("无法访问麦克风"))
             }
             source.startRecording()
             val recorder = VoiceRecorder(source, onLimit)
