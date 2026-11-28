@@ -553,39 +553,42 @@ fun ReadAloudIcon(
     }
     val slash by animateFloatAsState(
         targetValue = if (muted) 1f else 0f,
-        animationSpec = tween(280),
+        animationSpec = tween(320),
         label = "readAloudSlash",
     )
     Box(modifier.size(iconSize), contentAlignment = Alignment.Center) {
-        when {
-            playing && !muted -> {
-                Icon(DsIcons.speakerBody, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
-                if (count >= 1) {
-                    Icon(DsIcons.speakerWaveInner, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
-                }
-                if (count >= 2) {
-                    Icon(DsIcons.speakerWaveOuter, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+        if (playing && !muted) {
+            Icon(DsIcons.speakerBody, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+            if (count >= 1) {
+                Icon(DsIcons.speakerWaveInner, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+            }
+            if (count >= 2) {
+                Icon(DsIcons.speakerWaveOuter, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+            }
+        } else {
+            // 关闭或正在退场：保持喇叭主体，让斜线动画完整播完（开启时从右下→左上退出）
+            val bodyOnly = muted || slash > 0.001f
+            Icon(
+                painter = if (bodyOnly) DsIcons.speakerBody else DsIcons.playMedia,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Canvas(Modifier.fillMaxSize()) {
+                if (slash > 0.001f) {
+                    // 关闭：左上→右下划入；开启：右下→左上退出
+                    drawLine(
+                        color = ink,
+                        start = Offset(size.width * 0.10f, size.height * 0.12f),
+                        end = Offset(
+                            size.width * (0.10f + 0.80f * slash),
+                            size.height * (0.12f + 0.76f * slash),
+                        ),
+                        strokeWidth = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
                 }
             }
-            muted -> {
-                Icon(DsIcons.speakerBody, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
-                Canvas(Modifier.fillMaxSize()) {
-                    if (slash > 0.001f) {
-                        // 关闭：左上→右下划入；开启：右下→左上退出
-                        drawLine(
-                            color = ink,
-                            start = Offset(size.width * 0.10f, size.height * 0.12f),
-                            end = Offset(
-                                size.width * (0.10f + 0.80f * slash),
-                                size.height * (0.12f + 0.76f * slash),
-                            ),
-                            strokeWidth = 1.6.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                }
-            }
-            else -> Icon(DsIcons.playMedia, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
         }
     }
 }
