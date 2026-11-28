@@ -368,7 +368,7 @@ class DeepSeekClient(
             ?.stringOrNull("message")
         if (!error.isNullOrBlank()) throw ApiException(0, error)
         val type = root.stringOrNull("type") ?: return null
-        return StreamEvent(type, root)
+        return StreamEvent(type, root, System.currentTimeMillis())
     }
 
     private fun readErrorMessage(raw: String): String {

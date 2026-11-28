@@ -41,7 +41,12 @@ data class MessageUsage(
 }
 
 /** 流式事件：保留 type 与原始 JSON，解析函数按需取字段。 */
-data class StreamEvent(val type: String, val payload: JsonObject)
+data class StreamEvent(
+    val type: String,
+    val payload: JsonObject,
+    /** SSE 行在 IO 线程解析的时刻（网络到达时间）；主线程处理延迟不影响 TPS 测量 */
+    val receivedAt: Long = 0L,
+)
 
 fun StreamEvent.textDelta(): String? =
     if (type == "content_block_delta") {

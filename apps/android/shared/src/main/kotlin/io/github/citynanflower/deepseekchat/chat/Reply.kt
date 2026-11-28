@@ -75,10 +75,56 @@ class ReplyAccumulator {
     var prefixAllowed: Boolean = true
         private set
 
+    /** 首个输出增量（thinking/text delta）到达时刻：token 速度分母的起点（不含首字前等待）。 */
+    var firstDeltaAt: Long? = null
+        private set
+
+    /** 服务端工具（搜索/浏览网页）往返等待的累计毫秒：从工具块 start 到对应 result 块到达。 */
+    var toolWaitMillis: Long = 0L
+        private set
+
+    /**
+     * 活跃生成时间：只累计相邻输出增量之间的间隔（间隔 > 2 秒视为服务端停顿/工具处理，剔除）。
+     * 比「总时长 − 工具区间」精确——后者仍把每轮工具调用后服务端重新推理的停顿算进分母，
+     * 带搜索的回答会被系统性拉低（真机：纯文本轮 220+ tps，6 次搜索轮只剩 88-138）。
+     */
+    var genActiveMillis: Long = 0L
+        private set
+    /** 输出增量事件数（诊断用：区分「逐 token 推」与「批量推」） */
+    var deltaCount: Int = 0
+        private set
+    private var lastDeltaAt: Long? = null
+
+    /** 纯生成耗时：优先活跃生成时间（新口径），旧数据/无增量时回退「now − 首增量 − 工具往返」。 */
+    fun netGenMillis(now: Long): Long? = if (genActiveMillis > 0) {
+        genActiveMillis
+    } else {
+        firstDeltaAt?.let { first ->
+            (now - first - toolWaitMillis).coerceAtLeast(0L)
+        }
+    }
+
+    // SSE index → server_tool_use 块开始时刻，result 块到达时结算
+    private val openToolStarts = mutableMapOf<Int, Long>()
+
     fun blockList(): List<JsonObject> = blocks.toList()
 
     fun apply(event: StreamEvent, now: Long) {
         val payload = event.payload
+        // 时间戳优先用 IO 线程的到达时刻：主线程 collect 的调度延迟（长会话渲染负载）
+        // 会人为拉长 delta 间隔、让 TPS 随轮数增长而虚低（真机实测 176→145→116→103）
+        val at = event.receivedAt.takeIf { it > 0L } ?: now
+        if (event.type == "content_block_delta") {
+            if (firstDeltaAt == null) firstDeltaAt = at
+            // 活跃生成时间：相邻增量间隔 ≤2s 才计入（>2s = 工具执行/服务端停顿）
+            val prev = lastDeltaAt
+            if (prev != null) {
+                val gap = at - prev
+                if (gap in 0..2000) genActiveMillis += gap
+            }
+            lastDeltaAt = at
+            deltaCount += 1
+        }
         when (event.type) {
             "message_start" -> {
                 val message = payload["message"]?.objectOrNull() ?: return
@@ -113,10 +159,15 @@ class ReplyAccumulator {
                     "server_tool_use" -> {
                         blockIndexes[index] = blocks.size
                         blocks.add(block)
+                        openToolStarts[index] = now
                     }
                     "web_search_tool_result", "web_fetch_tool_result" -> {
                         blockIndexes[index] = blocks.size
                         blocks.add(block)
+                        // 工具往返等待 = use 块 start → result 块到达；结算后移除
+                        openToolStarts.remove(index)?.let { start ->
+                            if (now > start) toolWaitMillis += now - start
+                        }
                     }
                     "tool_use" -> prefixAllowed = false
                 }
