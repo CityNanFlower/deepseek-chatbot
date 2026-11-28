@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -19,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -38,9 +39,9 @@ import kotlin.math.sin
  *
  * 动效：
  * - 默认上下浮动：余弦相位驱动（无折返点的速度突变），3.4s 循环；
- * - 触屏点按摆尾：阻尼摆 `A·e^(-λt)·sin(ωt)` 逐帧求解 → 首摆、回摆、余摆自然衰减，
- *   同时带轻微挤压（scaleX/scaleY），比三段固定角度更接近真实尾鳍甩动；
- * - 尾鳍绕尾茎根部（图标 0.5/0.70）旋转，波浪静止。
+ * - 尾鳍摆动：轮廓控制点按「离尾根越远摆幅越大」逐帧位移（参考 dsh-status-rotator），
+ *   尾根与波浪完全静止，不会出现整只鲸尾旋转/根部抬起的观感；
+ * - 触屏点按：摆幅在 1.4s 内按阻尼摆衰减放大，模拟甩尾。
  */
 @Composable
 fun WhaleMark(
@@ -93,21 +94,20 @@ fun WhaleMark(
                 indication = null,
             ) { wagKey++ }
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_whale_tail),
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier
-                .size(size)
-                .graphicsLayer {
-                    rotationZ = wagAngle
-                    // 轻微挤压：摆动幅度越大，横向略拉伸、纵向略压缩
-                    val k = (abs(wagAngle) / 9f).coerceIn(0f, 1f)
-                    scaleX = 1f + 0.035f * k
-                    scaleY = 1f - 0.025f * k
-                    transformOrigin = TransformOrigin(0.5f, 0.70f)
-                },
-        )
+        // 逐帧变形尾鳍轮廓（dsh-status-rotator 思路）：容器固定、尾根不动，只有尾瓣在摆。
+        // 常驻 ±4° 轻摇，点按叠加到 ±14°（明显甩尾）并在 1.4s 内衰减。
+        val pressBoost = if (wagKey == 0) 0f else (abs(dampedWag(wagPhase.value)) / 8f).coerceIn(0f, 1f)
+        Canvas(Modifier.size(size)) {
+            val phase = bobPhase?.value ?: 0f
+            // 角度制：常驻 ±4° 轻摇，点按叠加到 ±14°，仍绕尾根交界点旋转
+            val amplitude = if (still) 0f else 4f + 10f * pressBoost
+            val factor = this.size.minDimension / WhaleTailPath.SIZE
+            // 必须绕左上角缩放：DrawScope.scale 默认以画布中心为轴，
+            // 会把 0..64 的路径放大并整体上移，尾鳍与海浪就「分家」了。
+            scale(factor, factor, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+                drawPath(WhaleTailPath.build(phase, amplitude), color)
+            }
+        }
         Icon(
             painter = painterResource(R.drawable.ic_whale_wave),
             contentDescription = null,
@@ -119,12 +119,12 @@ fun WhaleMark(
 
 /**
  * 阻尼摆：θ(t) = A·e^(-λt)·sin(ωt)，末尾乘以 (1-t) 收敛到 0。
- * A=20°、λ=0.75、ω=2π·1.1：1.4s 内明显甩两下（第二摆约为第一摆的一半），
+ * A=8°（只摆动尾瓣，尾根不抬）、λ=0.75、ω=2π·1.1：1.4s 内明显甩两下；
  * 末端用 (1-t⁴) 收窗归零；比旧版 13°/单摆更大更明显。
  */
 private fun dampedWag(t: Float): Float {
     if (t <= 0f) return 0f
-    val amplitude = 20f
+    val amplitude = 8f
     val decay = exp(-0.75f * t)
     val angle = amplitude * decay * sin(2f * PI.toFloat() * 1.1f * t)
     return angle * (1f - t * t * t * t)

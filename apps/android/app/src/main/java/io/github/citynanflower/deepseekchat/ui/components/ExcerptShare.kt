@@ -15,6 +15,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /** 摘录分享图（官方同构）：白底 + logo + 标题 + 选中段落 + 分隔线 + 摘录日期 + AI 提示。 */
 object ExcerptShare {
@@ -38,8 +39,7 @@ object ExcerptShare {
         }
         val titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, bold, textWidth).build()
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val english = io.github.citynanflower.deepseekchat.ui.i18n.AppLanguage.english
-        val footer1 = if (english) "Excerpted on $date" else "摘录于 $date"
+        val footer1 = io.github.citynanflower.deepseekchat.ui.i18n.tr("摘录于 %s").format(date)
         val footer2 = io.github.citynanflower.deepseekchat.ui.i18n.tr("回答由 AI 生成，仅供参考")
         val f1 = StaticLayout.Builder.obtain(footer1, 0, footer1.length, gray, textWidth).build()
         val f2 = StaticLayout.Builder.obtain(footer2, 0, footer2.length, gray, textWidth).build()
@@ -75,8 +75,22 @@ object ExcerptShare {
         return bmp
     }
 
-    fun share(context: Context, bmp: Bitmap) {
-        runCatching {
+    /** 分享已渲染好的摘录图（Compose 渲染产物）；失败返回 false。 */
+    fun shareFile(context: Context, file: File): Boolean {
+        return runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, tr("分享摘录")))
+        }.isSuccess
+    }
+
+    /** 分享摘录图；失败返回 false（调用方据此提示，不再静默无反应）。 */
+    fun share(context: Context, bmp: Bitmap): Boolean {
+        return runCatching {
             val dir = File(context.cacheDir, "excerpt").apply { mkdirs() }
             val file = File(dir, "excerpt_${System.currentTimeMillis()}.png")
             FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -86,7 +100,7 @@ object ExcerptShare {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "分享摘录"))
-        }
+            context.startActivity(Intent.createChooser(intent, tr("分享摘录")))
+        }.isSuccess
     }
 }
