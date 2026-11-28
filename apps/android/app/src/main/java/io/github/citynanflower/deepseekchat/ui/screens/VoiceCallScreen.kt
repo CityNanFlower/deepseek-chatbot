@@ -531,7 +531,7 @@ private fun TranscriptPane(colors: VoiceCallColors, turns: List<VoiceTranscriptT
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        if (turn.isUser) "你" else "DeepSeek",
+                        if (turn.isUser) tr("你", en = "You") else "DeepSeek",
                         fontSize = 11.sp * scale,
                         lineHeight = 16.sp * scale,
                         color = colors.muted,
@@ -844,7 +844,7 @@ private fun TextModeButton(colors: VoiceCallColors, on: Boolean, light: Boolean,
     }
     CallCircleButton(background = bg, borderColor = border, onClick = onClick) {
         Text(
-            "字",
+            tr("字", en = "CC"),
             fontSize = 19.sp * scale,
             fontWeight = FontWeight.SemiBold,
             color = if (on) colors.activeFg else colors.fg,

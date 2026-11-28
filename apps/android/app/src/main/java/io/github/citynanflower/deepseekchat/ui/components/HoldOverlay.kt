@@ -2,7 +2,6 @@ package io.github.citynanflower.deepseekchat.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.Paint
-import android.graphics.RuntimeShader
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -72,178 +71,8 @@ import io.github.citynanflower.deepseekchat.ui.i18n.tr
  * - 入场 = 弹簧(0.8→1.0, damping 0.2 / stiffness 1000，过冲后换 0.8/300) 的倒数作为
  *   entranceScale，穹顶带弹性上滑入场；文字白 #EAF3FF / 武装红 #FF6565，声纹 26 条居中。
  *
- * API 33+ 走 RuntimeShader；更低版本用半分辨率位图回退（仅 arc+wash，无焦散）。
+ * 所有 API 统一走半分辨率位图（arc+wash，自写 CPU 路径，不依赖 AGSL）。
  */
-/**
- * 录音遮罩着色器 —— 与官方 2.9.0 raw/voice_mask（res/02.agsl）原文一致（用户拍板直接照抄）。
- * uniform 语义按官方调用侧（VoiceInputOverlay/ShaderVoiceInputContent 逆向结论）：
- * - focusColor 恒为品牌蓝 #0066FF；cancelColor 浅色 #FF6565 / 深色 #FF4D4D；
- * - audioLevel = 麦克风电平平滑(进24/s 出8/s)；breathLevel = 电平弹簧(spring 0.8/300)，
- *   圆弧随说话抬升 0.1×breathLevel；flowOffsetPx 按电平速度档(120→280dp/s)累积；
- * - glow 触点存在感(进18/s 出6/s)；cancelMix 武装交叉淡化(速率10/s)；
- * - entranceScale = 入场弹簧(0.8→1.0, ζ0.2/k1000，过冲后 ζ1.0/k130) 的倒数；
- * - arcRadius = hypot(w/2, (w/2)²/(2·min(0.06h, w/4)))；spacingPx = 13dp；
- * - cancelAlphaScale 0.7/0.9；vmAudioLift 0.1；intensity 1.0；baselineOffset 0。
- */
-private const val FLUID_AGSL = """// Ported from iOS MR 613, commit 244b107. AGSL returns premultiplied color.
-layout(color) uniform float4 focusColor;
-layout(color) uniform float4 cancelColor;
-uniform float2 resolution;
-uniform float2 touch;
-uniform float time;
-uniform float glow;
-uniform float cancelMix;
-uniform float intensity;
-uniform float spacingPx;
-uniform float pixelScale;
-uniform float audioLevel;
-uniform float breathLevel;
-uniform float cancelAlphaScale;
-uniform float baselineOffset;
-uniform float entranceScale;
-uniform float arcRadius;
-uniform float flowOffsetPx;
-uniform float darkAppearance;
-
-// Shared with CPU clipping via VoiceMaskAudioLift.
-uniform float vmAudioLift;
-
-float vmArcHeight(float2 px) {
-    float halfWidth = resolution.x * 0.5;
-    float x = clamp(px.x - halfWidth, -halfWidth, halfWidth);
-    float root = sqrt(max(arcRadius * arcRadius - x * x, 0.0));
-    // 等价于 R - sqrt(R² - x²)，避免弧顶两个相近数相减损失精度。
-    float arcDrop = x * x / (arcRadius + root);
-    float audioLift = vmAudioLift * breathLevel * mix(1.0, 0.25, cancelMix);
-    float height = (px.y - arcDrop - 4.0 * pixelScale + baselineOffset)
-        / max(resolution.y, 1.0);
-    // 呼吸先平移整个圆弧，再做入场映射，实际抬升幅度不受入场比例影响。
-    return mix(1.0, height + audioLift, entranceScale);
-}
-
-// 圆柱绕流的保角映射坐标：返回 (φ, ψ)。
-float2 vmFlowCoords(float2 px, float2 touch, float2 flowDir, float R, float strength) {
-    float2 nrm = float2(-flowDir.y, flowDir.x);
-    float2 base = float2(dot(px, flowDir), dot(px, nrm));
-    float2 rel = px - touch;
-    float zr = dot(rel, flowDir);
-    float zi = dot(rel, nrm);
-    float r2 = max(zr * zr + zi * zi, max(R * R, 1.0));
-    float k = R * R / r2 * strength;
-    return base + float2(zr * k, -zi * k);
-}
-
-float vmCaustic(float2 fp, float cellPx, float t) {
-    float2 p = fp / cellPx;
-    float2 ip = p;
-    float c = 1.0;
-    for (int n = 0; n < 3; n++) {
-        float tt = t * 0.55 * (1.0 - 3.5 / float(n + 1));
-        ip = p + float2(
-            cos(tt - ip.x) + sin(tt + ip.y),
-            sin(tt - ip.y) + cos(tt + ip.x)
-        );
-        c += 1.0 / max(length(float2(
-            p.x / max(abs(sin(ip.x + tt)), 1e-4),
-            p.y / max(abs(cos(ip.y + tt)), 1e-4)
-        )), 1e-4);
-    }
-    c /= 3.0;
-    c = 1.17 - pow(c, 1.4);
-    return min(pow(abs(c), 8.0) * 1.5, 1.2);
-}
-
-half4 main(float2 px) {
-    if (intensity <= 0.0) return float4(0.0);
-    float2 res = max(resolution, float2(1.0));
-    float minDim = min(res.x, res.y);
-    float t = time;
-
-    float3 focusRGB = mix(focusColor.rgb, cancelColor.rgb, cancelMix);
-
-    float arcY = vmArcHeight(px);
-    if (arcY <= 0.605) return float4(0.0);
-
-    float wash = smoothstep(0.605, 0.97, arcY);
-
-    float envelope = smoothstep(0.64, 0.85, arcY);
-
-    float2 rel = px - touch;
-    float dist = length(rel);
-    float halo = exp(-dist * dist / (2.0 * pow(minDim * 0.32, 2.0))) * glow;
-    halo *= 1.0 + 0.05 * sin(t * 2.1);
-    float touchArcY = vmArcHeight(touch);
-    float touchIn = smoothstep(0.59, 0.80, touchArcY);
-    float touchDepth = smoothstep(0.75, 1.0, touchArcY);
-    halo *= envelope * touchIn * mix(0.80, 1.0, touchDepth);
-    halo *= mix(1.0, 0.2, cancelMix);
-
-    float presence = clamp(wash * 0.85 + halo * 1.15, 0.0, 1.0) * envelope;
-
-    float cellSpacing = max(spacingPx, 6.0);
-    float detail = 0.0;
-
-    float2 flowDir = normalize(float2(0.72, -0.70));
-    float maxRockR = minDim * 0.22;
-    float rockR = maxRockR * glow;
-    // 绕流范围固定，只衰减扭曲强度，避免缩小范围把波纹挤成中心折点。
-    float warpStrength = glow * glow * glow;
-    float2 fp = vmFlowCoords(px, touch, flowDir, maxRockR, warpStrength);
-    // 将屏幕向下的采样偏移投影到原坐标系，使波纹整体向上平移。
-    fp += float2(flowDir.y, flowDir.x) * flowOffsetPx;
-    float rockFeather = maxRockR * mix(0.95, 0.55, glow);
-    float rockMask = mix(
-        1.0, smoothstep(rockR * 0.5, rockR * 0.5 + rockFeather, dist), glow
-    );
-
-    float2 flowNormal = float2(-flowDir.y, flowDir.x);
-    float2 texturePx = flowDir * fp.x + flowNormal * fp.y;
-    texturePx.x = mix(res.x * 0.5, texturePx.x, 0.45);
-    float2 rippleCoords = float2(dot(texturePx, flowDir), dot(texturePx, flowNormal));
-
-    detail = vmCaustic(rippleCoords, cellSpacing * 8.0, t);
-    if (audioLevel > 0.001) {
-        float2 speechPx = texturePx;
-        speechPx.y = mix(res.y, speechPx.y, 1.6);
-        float2 speechCoords = float2(dot(speechPx, flowDir), dot(speechPx, flowNormal));
-        float speechDetail = vmCaustic(speechCoords, cellSpacing * 8.0, t);
-        detail = max(detail, speechDetail * (0.65 * audioLevel));
-    }
-    detail *= mix(1.0, 0.8, cancelMix);
-    float detailMix = 0.65;
-    detail *= presence * rockMask;
-    float strongVoice = smoothstep(0.40, 1.0, audioLevel);
-    detail *= 1.0 + 0.40 * audioLevel + 0.25 * strongVoice;
-
-    float detailAlpha = mix(
-        0.50, 0.34 + 0.04 * audioLevel * (1.0 - cancelMix), darkAppearance
-    );
-    float maxBaseAlpha = mix(0.88, 0.76, darkAppearance);
-    float baseAlpha = min(wash * 0.42 + detail * detailAlpha, maxBaseAlpha);
-    float alpha = mix(baseAlpha, mix(0.82, 1.0, darkAppearance), clamp(halo, 0.0, 1.0)) * intensity;
-    alpha *= mix(0.78, 1.0, darkAppearance);
-    alpha *= mix(1.0, cancelAlphaScale, cancelMix);
-
-    float3 detailRGB = mix(
-        float3(0.188, 0.439, 0.820),
-        float3(0.792, 0.306, 0.306),
-        cancelMix
-    );
-    detailRGB = mix(detailRGB, float3(1.0), 0.08);
-    float3 color = mix(
-        focusRGB, detailRGB, clamp(detail * detailMix, 0.0, 0.70) * darkAppearance
-    );
-
-    // 武装态按官方实拍渲染：不透明浅粉纵向渐变（R=255 全场、无输入框残影），羽化更紧
-    float cancelA = smoothstep(0.695, 0.78, arcY);
-    // 武装态底色：浅色为近白 → 浅粉；深色为深酒红 → 砖红（避免大片发白）
-    float3 cancelTop = mix(float3(1.0, 0.9647, 0.9647), float3(0.16, 0.05, 0.06), darkAppearance);
-    float3 cancelBottom = mix(float3(1.0, 0.718, 0.718), float3(0.42, 0.09, 0.09), darkAppearance);
-    float3 cancelGrad = mix(cancelTop, cancelBottom, smoothstep(0.72, 0.92, arcY));
-    float3 outRGB = mix(color * alpha, cancelGrad * cancelA, cancelMix);
-    float outA = mix(alpha, cancelA, cancelMix);
-    return half4(outRGB, outA);
-}"""
 
 /** 官方色值常量：focusColor 恒为品牌蓝 #0066FF；武装态 #FF6565（深色 #FF4D4D）。 */
 private val FLUID_FOCUS = Color(0xFF0066FF)
@@ -344,17 +173,6 @@ fun HoldOverlay(
 ) {
     val density = LocalDensity.current
     val state = remember { FluidState() }
-    val shader = remember {
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            try {
-                RuntimeShader(FLUID_AGSL)
-            } catch (_: Exception) {
-                null
-            }
-        } else {
-            null
-        }
-    }
     // armed 交叉淡化系数（官方 cancelMix 速率 10/s ≈ 250ms 等效）
     val armedF by animateFloatAsState(
         targetValue = if (armed) 1f else 0f,
@@ -426,9 +244,9 @@ fun HoldOverlay(
                 }
             }
 
-            // API<33 回退：半分辨率 arc+wash alpha 位图（无焦散），尺寸变化时重建
+            // 半分辨率 arc+wash alpha 位图（自写 CPU 路径，不依赖 AGSL），尺寸变化时重建
             val legacyMask = remember(wPx, hPx, arcRadius) {
-                if (shader == null) buildLegacyMask(wPx, hPx, arcRadius) else null
+                buildLegacyMask(wPx, hPx, arcRadius)
             }
 
             // 输入区上沿以下的遮挡底：页面底色短渐变，避免统计卡/输入卡从半透明遮罩里透出来；
@@ -454,56 +272,26 @@ fun HoldOverlay(
             Canvas(modifier = Modifier.matchParentSize()) {
                 frame
                 val cancel = if (dark) FLUID_CANCEL_DARK else FLUID_CANCEL_LIGHT
-                if (shader != null && android.os.Build.VERSION.SDK_INT >= 33) {
-                    // uniform 语义与官方 x0c.a/b 一致
-                    // resolution.y 用物理全屏高 + baselineOffset=窗口顶部偏移：
-                    // 穹顶百分比与官方一样按整块屏幕归一（否则被状态栏整体下压）
-                    shader.setFloatUniform("resolution", wPx, max(screenH, hPx))
-                    shader.setFloatUniform("baselineOffset", windowTop)
-                    shader.setFloatUniform("touch", touchX, touchY)
-                    shader.setFloatUniform("time", state.time)
-                    shader.setFloatUniform("glow", state.glow)
-                    shader.setFloatUniform("cancelMix", state.cancelMix)
-                    shader.setFloatUniform("spacingPx", with(density) { 13.dp.toPx() })
-                    shader.setFloatUniform("pixelScale", density.density)
-                    shader.setFloatUniform("audioLevel", state.audioLevel)
-                    shader.setFloatUniform("breathLevel", state.breathLevel.coerceIn(0f, 1f))
-                    shader.setFloatUniform("entranceScale", state.entranceScale)
-                    shader.setFloatUniform("arcRadius", arcRadius)
-                    shader.setFloatUniform("flowOffsetPx", state.flowK * density.density)
-                    shader.setColorUniform(
-                        "focusColor",
-                        FLUID_FOCUS.toArgb(),
-                    )
-                    shader.setColorUniform("cancelColor", cancel.toArgb())
-                    shader.setFloatUniform("darkAppearance", if (dark) 1f else 0f)
-                    shader.setFloatUniform("cancelAlphaScale", if (dark) 0.9f else 0.7f)
-                    shader.setFloatUniform("intensity", 1.0f)
-                    shader.setFloatUniform("vmAudioLift", 0.1f)
-                    val paint = Paint().apply { this.shader = shader }
-                    drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, wPx, hPx, paint) }
-                } else if (legacyMask != null) {
-                    // 回退：纯色 × 位图 alpha，armed 用 armedF 交叉淡化
-                    drawIntoCanvas { canvas ->
-                        val native = canvas.nativeCanvas
-                        val paint = Paint().apply { isAntiAlias = true; isFilterBitmap = true }
-                        val save = native.saveLayer(0f, 0f, wPx, hPx, null)
-                        paint.color = FLUID_FOCUS.copy(alpha = (1f - armedF)).toArgb()
+                // 纯色 × 位图 alpha，armed 用 armedF 交叉淡化（自写 CPU 遮罩）
+                drawIntoCanvas { canvas ->
+                    val native = canvas.nativeCanvas
+                    val paint = Paint().apply { isAntiAlias = true; isFilterBitmap = true }
+                    val save = native.saveLayer(0f, 0f, wPx, hPx, null)
+                    paint.color = FLUID_FOCUS.copy(alpha = (1f - armedF)).toArgb()
+                    native.drawRect(0f, 0f, wPx, hPx, paint)
+                    if (armedF > 0.01f) {
+                        paint.color = cancel.copy(alpha = cancel.alpha * armedF).toArgb()
                         native.drawRect(0f, 0f, wPx, hPx, paint)
-                        if (armedF > 0.01f) {
-                            paint.color = cancel.copy(alpha = cancel.alpha * armedF).toArgb()
-                            native.drawRect(0f, 0f, wPx, hPx, paint)
-                        }
-                        paint.xfermode = android.graphics.PorterDuffXfermode(
-                            android.graphics.PorterDuff.Mode.DST_IN,
-                        )
-                        native.drawBitmap(
-                            legacyMask, null,
-                            android.graphics.RectF(0f, 0f, wPx, hPx), paint,
-                        )
-                        paint.xfermode = null
-                        native.restoreToCount(save)
                     }
+                    paint.xfermode = android.graphics.PorterDuffXfermode(
+                        android.graphics.PorterDuff.Mode.DST_IN,
+                    )
+                    native.drawBitmap(
+                        legacyMask, null,
+                        android.graphics.RectF(0f, 0f, wPx, hPx), paint,
+                    )
+                    paint.xfermode = null
+                    native.restoreToCount(save)
                 }
             }
 
