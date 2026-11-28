@@ -384,6 +384,6 @@
 - **应用名**改为 **ChatBot for DeepSeek**（描述性使用；包名 `io.github.citynanflower.deepseekchat` 不变）。
 - **许可证保持 MIT**（用户拍板：不在乎他人闭源商用；不引入 AGPL 代码）。MIT 不授予 DeepSeek 名称/鲸鱼图形商标权。
 - **版本**：首个公开版 **0.1.0 / versionCode 1**；后续功能迭代用 `0.2.0-alpha.N` / `0.2.0-rc.N`，稳定后 `0.2.0`；`versionCode` 每次发版 +1，不复用。
-- **官方 APK 提取资产不再保留**：6 个 Lottie 删除，思考芯片改为自写 Compose **逆时针**旋转、搜索芯片改为 **Y 轴翻转**；录音遮罩删除官方 AGSL，统一走自写 CPU 位图；官方专用矢量/位图换 MIT `ic_ds_*` 或 Compose 自绘（共删 56 个文件）。
+- **官方 APK 提取资产不再保留**：6 个 Lottie 删除；思考芯片改为自写 Compose 两个 174° 半圆环（ring2→ring1，尺寸不变，120ms 交叉淡化）；搜索芯片改为 MIT globe + **仅经线绕中轴**（每次 +180°、600ms）；朗读改为 MIT `IconPlayMediaOutline16` 拆出的喇叭主体/内波/外波（2→1→0→1→2）；录音遮罩删除官方 AGSL，统一走自写 CPU 位图；官方专用矢量/位图换 MIT `ic_ds_*` 或 Compose 自绘（共删 56 个文件）。**用户拍板：芯片动画采用自写逼近，不恢复官方 Lottie。**
 - **保留**：官方公开协议离线全文（附官方链接与出处）、13 个通用几何图标、鲸鱼尾巴品牌标（版权来自 MIT chat-demo，商标风险以改名+免责声明降低）。
 - **发布渠道**：GitHub `citynanflower/deepseek-chatbot`；应用内检查更新走 GitHub Releases API（`/releases/latest`，只提示正式版）。

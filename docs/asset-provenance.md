@@ -15,8 +15,8 @@
 
 | 原文件 | 原界面位置 | 处置 |
 |---|---|---|
-| `res/raw/think_lottie.json` | 输入卡「深度思考」芯片切换动画 | **删除**；改为 `Composer.kt` 自写 Compose 动画：选中时**逆时针**转一圈（与官方方向相反） |
-| `res/raw/globe_lottie.json` | 输入卡「智能搜索」芯片动画 | **删除**；改为自写 Compose 动画：选中时沿 **Y 轴翻一圈**（与官方经线转动不同） |
+| `res/raw/think_lottie.json` | 输入卡「深度思考」芯片切换动画 | **删除**；改为 `Composer.kt` 自写 Compose 动画：每个椭圆两个 174° 半圆环，先 ring2 逆时针、再 ring1 顺时针，尺寸不变，120ms 交叉淡化 |
+| `res/raw/globe_lottie.json` | 输入卡「智能搜索」芯片动画 | **删除**；改为自写 Compose 动画：MIT globe 图标 + 仅三条经线绕中轴转，每次 +180°、600ms，外圆/赤道固定 |
 | `auto_play_on/off_lottie.json`、`expert_lottie.json`、`flash_lottie.json` | 无代码引用（死资源） | **删除** |
 
 - 同时移除 `lottie-compose` 依赖；`DsWidgets.kt` 的 `tintedLottieSpec` 已删除。
@@ -36,7 +36,7 @@
 | `ic_think_outline_16` / `ic_search_web` / `ic_globe_language_outline_16` / `ic_flash_outline_16` / `ic_expert_outline_16` | 模式/思考/搜索芯片 | 改用 MIT `ic_ds_*` 图标 |
 | `ic_off_globe_language20` / `ic_globe_language_regular` | 设置→语言行 | 改用 `ic_ds_globe_language_outline14` |
 | `ic_list_pen_regular.png`（5 密度） | 设置→服务协议行 | 改用 `ic_ds_edit_outline16` |
-| `ic_off_play_media24` / `ic_off_mute_audio24` / `ic_off_play_body24` / `ic_off_play_wave_inner|outer24` | 消息操作栏朗读/静音 | 改用 MIT 播放图标 + 自绘扩散环/斜线（`ReadAloudIcon`） |
+| `ic_off_play_media24` / `ic_off_mute_audio24` / `ic_off_play_body24` / `ic_off_play_wave_inner|outer24` | 消息操作栏朗读/静音 | 改用 MIT `IconPlayMediaOutline16` 拆出的喇叭主体/内波/外波（`ReadAloudIcon`，播放 2→1→0→1→2，静音斜线左上→右下划入/右下→左上退出） |
 | `ic_off_font_size_small|large` | 设置→字体大小 | 改为 Compose 自绘 `A/a`（`FontGlyph`） |
 | `ic_menu/new_chat/phone/user/data/sun/moon/info/help/wand` 等 | 抽屉/设置/欢迎页 | 改用 MIT `ic_ds_*` 图标 |
 | `ic_off_like_fill24` / `ic_off_dislike_fill24` 等 | 无引用 | **删除** |
@@ -52,7 +52,7 @@
 | `drawable/ic_whale*.xml`、`mipmap-*/ic_launcher*` | 欢迎页、Key 页、帮助页、分享卡、应用图标 | **版权**：自 MIT chat-demo 的鲸鱼资产拆分/描摹，可用；**商标**：鲸鱼尾巴仍是可识别品牌标识。保留免责声明；上架应用商店前建议评估换独立标识 |
 | `drawable-nodpi/voice_ink_{stella,tide}_{main,deep,edge,flow}.png` | 语音通话流体球贴图 | 用户确认**自制**，无版权问题 |
 | `res/raw/tide_intro.wav` / `stella_intro.wav` | 设置→语音→音色试听 | 与 `apps/web/public/voice/*.wav` **sha256 完全一致**，来自 MIT chat-demo，可用 |
-| `drawable/ic_ds_*.xml`（68 个） | 全应用 UI 图标 | 由 `gen_icons.py` 从 `apps/web/src/components/base/icons.tsx`（MIT）生成，可用 |
+| `drawable/ic_ds_*.xml`（87 个） | 全应用 UI 图标 | 由 `gen_icons.py` 从 `apps/web/src/components/base/icons.tsx`（MIT）生成；其中 3 个朗读喇叭/音波由 MIT `IconPlayMediaOutline16` 的三段 path 拆出，可用 |
 
 ## 4. MIT 授权范围声明
 
