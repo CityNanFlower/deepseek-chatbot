@@ -49,6 +49,42 @@ import androidx.compose.ui.unit.sp
 import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
+import io.github.citynanflower.deepseekchat.ui.LocalHaptics
+import io.github.citynanflower.deepseekchat.voice.DsHaptics
+import io.github.citynanflower.deepseekchat.voice.HapticPattern
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
+
+/**
+ * 组件内统一取震动回调：设置关闭时为空操作，调用点不需要再判空。
+ * 只在「用户主动操作已生效」时触发，滚动/流式渲染不触发。
+ */
+@Composable
+fun rememberHaptics(): (HapticPattern) -> Unit {
+    val enabled = LocalHaptics.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(enabled, context) {
+        { pattern -> DsHaptics.perform(context, pattern, enabled) }
+    }
+}
+
+/**
+ * token 数量压缩显示：<1000 原样；K（整数优先，否则一位小数）；进位换算 1000K=1M、1000M=1B（两位小数）。
+ * 档位上界取在「四舍五入后恰好进位」之前（999.4K / 999.4M），
+ * 避免 999,950 显示成 1000.0K、999,995,000 显示成 1000.00M 的怪数字。
+ */
+fun formatTokens(value: Int): String = when {
+    value >= 999_995_000 -> String.format(java.util.Locale.US, "%.2fB", value / 1_000_000_000.0)
+    value >= 999_500 -> String.format(java.util.Locale.US, "%.2fM", value / 1_000_000.0)
+    value >= 1_000 -> {
+        val k = value / 1000.0
+        if (kotlin.math.abs(k - kotlin.math.round(k)) < 0.05) {
+            "${kotlin.math.round(k).toInt()}K"
+        } else {
+            String.format(java.util.Locale.US, "%.1fK", k)
+        }
+    }
+    else -> value.toString()
+}
 
 @Composable
 fun DSIconButton(
@@ -64,6 +100,7 @@ fun DSIconButton(
     rotation: Float = 0f,
 ) {
     val colors = LocalDeepSeekColors.current
+    val haptic = rememberHaptics()
     Box(
         modifier = modifier
             .size(size)
@@ -73,7 +110,10 @@ fun DSIconButton(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptic(HapticPattern.Tap)
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -283,7 +323,7 @@ fun DSTopBar(
         DSIconButton(
             // 官方 ic_menu_outline_24：线更短更细（22dp 渲染，ink≈16.4dp/线宽1.65dp）
             icon = DsIcons.offMenu,
-            contentDescription = "打开边栏",
+            contentDescription = tr("打开边栏"),
             onClick = onMenu,
             size = 44.dp,
             iconSize = 22.dp,
@@ -402,7 +442,7 @@ fun DSDialog(
                     ) {
                         Icon(
                             painter = DsIcons.close,
-                            contentDescription = "关闭",
+                            contentDescription = tr("关闭"),
                             modifier = Modifier.size(14.dp),
                             tint = colors.textSecondary,
                         )
@@ -539,7 +579,8 @@ fun CssSoftShadow(
 
 /** Web 同款开关：40x24，白色 20dp 圆钮，开启时右移 16dp。 */
 @Composable
-fun DSSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+fun DSSwitch(on: Boolean, onChange: (Boolean) -> Unit, hapticEnabled: Boolean = true) {
+    val haptic = rememberHaptics()
     // 复刻版开关参数：52×32dp 胶囊，ON 绿 #22C55E / OFF 灰 #E5E5E5，白钮 24dp、边距 4、行程 20、160ms
     val offset by androidx.compose.animation.core.animateDpAsState(
         targetValue = if (on) 24.dp else 4.dp,
@@ -559,7 +600,11 @@ fun DSSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { onChange(!on) }
+            ) {
+                // 「震动反馈」开关自身关闭时不再震（否则会有「关了还震一下」的观感）
+                if (hapticEnabled) haptic(HapticPattern.Select)
+                onChange(!on)
+            }
     ) {
         Box(
             Modifier
@@ -577,6 +622,7 @@ fun DSSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalDeepSeekColors.current
+    val haptic = rememberHaptics()
     Row(
         modifier
             .fillMaxWidth()
@@ -593,7 +639,10 @@ fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptic(HapticPattern.Tap)
+                    onClick()
+                },
             )
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

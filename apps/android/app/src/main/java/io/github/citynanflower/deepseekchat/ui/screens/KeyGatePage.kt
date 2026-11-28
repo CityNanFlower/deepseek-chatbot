@@ -44,6 +44,7 @@ import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import io.github.citynanflower.deepseekchat.ui.components.DsIcons
 import io.github.citynanflower.deepseekchat.ui.components.WhaleMark
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 首启登录/填 Key 页：结构照官方登录三页（landing 双胶囊 + 协议勾选 → 表单页 pill + 主键），
@@ -72,7 +73,7 @@ fun KeyGatePage(
                 painter = androidx.compose.ui.res.painterResource(
                     io.github.citynanflower.deepseekchat.R.drawable.ic_help_outline,
                 ),
-                contentDescription = "帮助与反馈",
+                contentDescription = tr("帮助与反馈"),
                 tint = colors.textTertiary,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -99,14 +100,14 @@ fun KeyGatePage(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 24.dp),
             ) {
                 GateCapsule(
-                    text = "填入 API Key 开始使用",
+                    text = tr("填入 API Key 开始使用"),
                     icon = { Icon(DsIcons.keyboardCircle, null, tint = Color.White, modifier = Modifier.size(20.dp)) },
                     filled = true,
                     enabled = agreed,
                 ) { step = 1 }
                 Spacer(Modifier.height(12.dp))
                 GateCapsule(
-                    text = "获取 API Key",
+                    text = tr("获取 API Key"),
                     filled = false,
                     enabled = agreed,
                     onClick = {
@@ -135,19 +136,19 @@ fun KeyGatePage(
                     Spacer(Modifier.width(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "我已阅读并同意",
+                            tr("我已阅读并同意"),
                             fontSize = (12 * scale).sp,
                             lineHeight = (18 * scale).sp,
                             color = colors.textTertiary,
                         )
-                        AgreementLink("《服务协议》", colors.textSecondary, colors.textTertiary, onAgreementUser)
+                        AgreementLink(tr("《服务协议》"), colors.textSecondary, colors.textTertiary, onAgreementUser)
                         Text(
                             "和",
                             fontSize = (12 * scale).sp,
                             lineHeight = (18 * scale).sp,
                             color = colors.textTertiary,
                         )
-                        AgreementLink("《隐私政策》", colors.textSecondary, colors.textTertiary, onAgreementPrivacy)
+                        AgreementLink(tr("《隐私政策》"), colors.textSecondary, colors.textTertiary, onAgreementPrivacy)
                     }
                 }
             }
@@ -166,7 +167,7 @@ fun KeyGatePage(
                 Icon(DsIcons.chevronLeft, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
             }
             Text(
-                "输入 API Key",
+                tr("输入 API Key"),
                 fontSize = (22 * scale).sp,
                 lineHeight = (30 * scale).sp,
                 fontWeight = FontWeight.Bold,
@@ -206,7 +207,7 @@ fun KeyGatePage(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Key 仅加密保存在本机，直连官方 API。",
+                    tr("Key 仅加密保存在本机，直连官方 API。"),
                     fontSize = (13 * scale).sp,
                     lineHeight = (20 * scale).sp,
                     color = colors.textTertiary,
@@ -222,7 +223,7 @@ fun KeyGatePage(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        "开始使用",
+                        tr("开始使用"),
                         fontSize = (16 * scale).sp,
                         lineHeight = (24 * scale).sp,
                         fontWeight = FontWeight.Medium,
@@ -282,7 +283,7 @@ fun OnboardingPage(onStart: () -> Unit) {
             WhaleMark(size = 56.dp)
             Spacer(Modifier.height(28.dp))
             Text(
-                "欢迎使用 DeepSeek ChatBot",
+                tr("欢迎使用 DeepSeek ChatBot"),
                 fontSize = (28 * scale).sp,
                 lineHeight = (36 * scale).sp,
                 fontWeight = FontWeight.Bold,
@@ -290,7 +291,7 @@ fun OnboardingPage(onStart: () -> Unit) {
             )
             Spacer(Modifier.height(36.dp))
             Text(
-                "本地存储 · 直连开放平台",
+                tr("本地存储 · 直连开放平台"),
                 fontSize = (17 * scale).sp,
                 lineHeight = (26 * scale).sp,
                 fontWeight = FontWeight.Bold,
@@ -298,14 +299,14 @@ fun OnboardingPage(onStart: () -> Unit) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "会话与设置仅保存在本机，按你的 API Key 计费。",
+                tr("会话与设置仅保存在本机，按你的 API Key 计费。"),
                 fontSize = (17 * scale).sp,
                 lineHeight = (26 * scale).sp,
                 color = colors.textTertiary,
             )
             Spacer(Modifier.height(28.dp))
             Text(
-                "AI 可能出错",
+                tr("AI 可能出错"),
                 fontSize = (17 * scale).sp,
                 lineHeight = (26 * scale).sp,
                 fontWeight = FontWeight.Bold,
@@ -313,7 +314,7 @@ fun OnboardingPage(onStart: () -> Unit) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "内容由 AI 生成，医学、法律、金融等专业领域不代表专家建议，请自行甄别。",
+                tr("内容由 AI 生成，医学、法律、金融等专业领域不代表专家建议，请自行甄别。"),
                 fontSize = (17 * scale).sp,
                 lineHeight = (26 * scale).sp,
                 color = colors.textTertiary,
@@ -331,7 +332,7 @@ fun OnboardingPage(onStart: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "开始对话",
+                tr("开始对话"),
                 fontSize = (17 * scale).sp,
                 lineHeight = (24 * scale).sp,
                 fontWeight = FontWeight.Medium,

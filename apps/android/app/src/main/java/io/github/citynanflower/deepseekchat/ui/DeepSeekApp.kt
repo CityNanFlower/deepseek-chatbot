@@ -117,6 +117,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 @Composable
 fun DeepSeekApp(state: ChatUiState, vm: ChatViewModel) {
@@ -139,13 +140,14 @@ fun DeepSeekApp(state: ChatUiState, vm: ChatViewModel) {
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.foundation.LocalIndication provides io.github.citynanflower.deepseekchat.ui.components.NoIndication,
     ) {
-    // 语言：显式选择优先；跟随系统时读系统语言（英文系统 → 英文界面）
-    val english = when (state.settings.locale) {
-        "en-US" -> true
-        "zh-CN" -> false
-        else -> java.util.Locale.getDefault().language == "en"
+    // 语言：显式选择优先；跟随系统时读系统语言（英文系统 → 英文界面）。
+    // 新增语言只需在 LanguageTables 注册，这里按 locale 解析语言代码。
+    val lang = when (val locale = state.settings.locale) {
+        "", "system" -> java.util.Locale.getDefault().language.ifBlank { "zh" }
+        else -> locale.substringBefore('-')
     }
-    io.github.citynanflower.deepseekchat.ui.i18n.AppLanguage.english = english
+    val english = lang == "en"
+    io.github.citynanflower.deepseekchat.ui.i18n.AppLanguage.current = lang
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish provides english,
     ) {
@@ -154,6 +156,7 @@ fun DeepSeekApp(state: ChatUiState, vm: ChatViewModel) {
         // 官方标准档即 17sp 正文，不做整体打折（正文行高取 V1=26sp，真机实测）。
         fontScale = SettingsStore.textScale(level, configuration.densityDpi, highDensity),
         iconScale = SettingsStore.iconScale(level, configuration.densityDpi, highDensity),
+        hapticsEnabled = state.settings.haptics,
     ) {
         // 未成年人模式时段锁：20:00–6:00 全屏拦截（覆盖设置/帮助/通话等所有页面）
         var clock by remember { mutableStateOf(java.time.LocalTime.now()) }
@@ -198,7 +201,9 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
     var toastMessage by remember { mutableStateOf<String?>(null) }
     // 自动朗读开关提示（官方「已开启/已关闭自动朗读」，检查更新同款居中黑弹窗，1.8s）
     var readAloudTip by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(readAloudTip) {
+    // nonce 计时：连续切换开关时重新计时，不会提前消失
+    var readAloudTipNonce by remember { mutableStateOf(0) }
+    LaunchedEffect(readAloudTipNonce) {
         if (readAloudTip != null) {
             delay(1800)
             readAloudTip = null
@@ -236,7 +241,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
     var callScenarioSheet by remember { mutableStateOf(false) }
     var callSettingsSheet by remember { mutableStateOf(false) }
 
-    // 麦克风权限：按住说话前请求
+    // 麦克风权限：按住说话前请求；语音通话入口在授权前不进入
     var micGranted by remember {
         mutableStateOf(
             androidx.core.content.ContextCompat.checkSelfPermission(
@@ -245,15 +250,23 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         )
     }
+    // 请求由语音通话入口发起时，授权成功直接进入通话（未授权则不进通话页）
+    var pendingVoiceCall by remember { mutableStateOf(false) }
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         micGranted = granted
         if (granted) {
-            // 首次授权后不自动开始录音：回到正常输入态，让用户重新按住说话
-            vm.notify("麦克风已授权，请再次按住说话")
+            if (pendingVoiceCall) {
+                pendingVoiceCall = false
+                vm.openVoiceCall()
+            } else {
+                // 首次授权后不自动开始录音：回到正常输入态，让用户重新按住说话
+                vm.notify(tr("麦克风已授权，请再次按住说话"))
+            }
         } else {
-            vm.notify("无法使用麦克风，请在系统设置中允许访问")
+            pendingVoiceCall = false
+            vm.notify(tr("无法使用麦克风，请在系统设置中允许访问"))
         }
     }
     val holdStart: () -> Boolean = {
@@ -315,13 +328,13 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                     vm.recordShare(sessionId, title, "markdown", count, pendingShareAnchorId)
                 }
                 pendingShareAnchorId = null
-            }.onFailure { vm.showNotice("导出失败：${it.message}") }
+            }.onFailure { vm.showNotice(tr("导出失败：%s").format(it.message)) }
         }
     }
     val handleShareSelected: (List<io.github.citynanflower.deepseekchat.ui.components.ShareGroup>, io.github.citynanflower.deepseekchat.ui.components.ShareAction) -> Unit =
         { groups, action ->
             if (groups.isEmpty()) {
-                vm.showNotice("没有选中可分享的对话")
+                vm.showNotice(tr("没有选中可分享的对话"))
             } else {
                 val shareTitle = state.active?.title?.ifBlank { null }
                     ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("DeepSeek 对话")
@@ -337,10 +350,12 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                     io.github.citynanflower.deepseekchat.ui.components.ShareAction.ImagePreview,
                     io.github.citynanflower.deepseekchat.ui.components.ShareAction.ImageShare,
                     -> scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        val files = io.github.citynanflower.deepseekchat.ui.components.ShareImage.renderPages(context, shareTitle, groups)
+                        // Compose 渲染（与聊天页同一套 Markdown 排版：表格/代码块一致）
+                        val files = io.github.citynanflower.deepseekchat.ui.components.ShareCardCompose
+                            .render(context, shareTitle, groups)
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                             if (files.isNullOrEmpty()) {
-                                vm.showNotice("生成分享图失败，请减少内容后重试")
+                                vm.showNotice(tr("生成分享图失败，请减少内容后重试"))
                             } else if (action == io.github.citynanflower.deepseekchat.ui.components.ShareAction.ImagePreview) {
                                 vm.recordShare(state.active?.id, shareTitle, "image", groups.size, groups.firstOrNull()?.id)
                                 sharePreviewFiles = files
@@ -348,7 +363,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                                 vm.recordShare(state.active?.id, shareTitle, "image", groups.size, groups.firstOrNull()?.id)
                                 runCatching {
                                     io.github.citynanflower.deepseekchat.ui.components.ShareImage.share(context, files, shareTitle)
-                                }.onFailure { vm.showNotice("没有可用的分享应用") }
+                                }.onFailure { vm.showNotice(tr("没有可用的分享应用")) }
                             }
                         }
                     }
@@ -464,7 +479,13 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
         val callSession = state.active?.takeIf { it.id == voiceCallState.sessionId }
         val sessionTitle = state.sessions
             .firstOrNull { it.id == voiceCallState.sessionId }?.title.orEmpty()
-        val turns = remember(callSession?.messages?.size, voiceCallState.startIndex) {
+        // 转录列表流式刷新：key 用「最后一条回答的文本长度」——只用 messages.size 的话，
+        // 轮内长度不变，正在生成的回答要等下一轮消息（size 变化）才会出现
+        val streamTextLen = callSession?.messages?.lastOrNull()?.blocks?.sumOf { block ->
+            (block["text"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.length ?: 0
+        } ?: 0
+        val turns = remember(callSession?.messages?.size, streamTextLen, voiceCallState.startIndex) {
+            val streamingNow = state.streaming
             callSession?.visibleMessages()
                 ?.drop(voiceCallState.startIndex)
                 ?.mapNotNull { message ->
@@ -472,7 +493,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                         if (message.content.isBlank()) null else VoiceTranscriptTurn(true, message.content)
                     } else {
                         val text = io.github.citynanflower.deepseekchat.chat.getReplyText(message.blocks)
-                        if (text.isBlank()) null else VoiceTranscriptTurn(false, text)
+                        if (text.isBlank()) null else VoiceTranscriptTurn(false, text, streamingNow && message.status == "streaming")
                     }
                 }
                 .orEmpty()
@@ -480,6 +501,8 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
         val searchAvailable = (callSession?.modeId ?: io.github.citynanflower.deepseekchat.chat.ModeId.Chat.wire) == "chat"
         BackHandler { vm.closeVoiceCall() }
         Box(Modifier.fillMaxSize()) {
+            // 通话层也渲染顶部 toast：麦克风启动失败等反馈在通话页内可见（主界面的 DsToast 位于 return 之后）
+            DsToast(message = toastMessage)
             VoiceCallScreen(
                 state = voiceCallState,
                 sessionTitle = sessionTitle,
@@ -498,7 +521,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                         selected = voiceCallState.scenario,
                         onSelect = {
                             vm.setVoiceCallScenario(it)
-                            vm.notify("已切换到「${it.label}」")
+                            vm.notify(tr("已切换到「%s」").format(it.label))
                             callScenarioSheet = false
                         },
                     )
@@ -750,9 +773,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                                 .height(52.dp),
                         ) {
                             Text(
-                                io.github.citynanflower.deepseekchat.ui.i18n.tr(
-                                    "已选择 ${shareController.selected.size} 组对话",
-                                ),
+                                tr("已选择 %s 组对话").format(shareController.selected.size),
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = colors.textPrimary,
@@ -845,7 +866,8 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                                         } else {
                                             val on = !state.settings.autoReadAloud
                                             vm.setAutoReadAloud(on)
-                                            readAloudTip = if (on) "已开启自动朗读" else "已关闭自动朗读"
+                                            readAloudTip = if (on) tr("已开启自动朗读") else tr("已关闭自动朗读")
+                                            readAloudTipNonce++
                                         }
                                     },
                                 contentAlignment = Alignment.Center,
@@ -856,12 +878,19 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                                     playing = readAloudState.messageId != null,
                                 )
                             }
-                            // 语音通话（App 独占入口，与 Web 移动顶栏同位）；未成年人模式隐藏
+                            // 语音通话（App 独占入口，与 Web 移动顶栏同位）；未成年人模式隐藏；未授权麦克风不进入
                             if (!state.settings.minorMode) {
                                 DSIconButton(
                                     icon = DsIcons.offPhone,
-                                    contentDescription = "语音通话",
-                                    onClick = { vm.openVoiceCall() },
+                                    contentDescription = tr("语音通话"),
+                                    onClick = {
+                                        if (micGranted) {
+                                            vm.openVoiceCall()
+                                        } else {
+                                            pendingVoiceCall = true
+                                            micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    },
                                     size = 40.dp,
                                     iconSize = 22.dp,
                                     tint = colors.textPrimary,
@@ -869,7 +898,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                             }
                             DSIconButton(
                                 icon = DsIcons.offNewChat,
-                                contentDescription = "发起新会话",
+                                contentDescription = tr("发起新会话"),
                                 onClick = { vm.newChat() },
                                 size = 40.dp,
                                 iconSize = 22.dp,
@@ -1071,7 +1100,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
             onDismiss = { deleteTarget = null },
             content = {
                 Text(
-                    "删除后，该对话及其中上传的文件将不可恢复。确认删除吗？",
+                    tr("删除后，该对话及其中上传的文件将不可恢复。确认删除吗？"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -1091,7 +1120,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
             onDismiss = { deleteManyTarget = null },
             content = {
                 Text(
-                    "删除后，所选 ${ids.size} 个对话及其中上传的文件将不可恢复。确认删除吗？",
+                    tr("删除后，所选 %s 个对话及其中上传的文件将不可恢复。确认删除吗？").format(ids.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -1119,7 +1148,7 @@ private fun AppContent(state: ChatUiState, vm: ChatViewModel, dark: Boolean) {
                         state.active?.title?.ifBlank { null }
                             ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("DeepSeek 对话"),
                     )
-                }.onFailure { vm.showNotice("没有可用的分享应用") }
+                }.onFailure { vm.showNotice(tr("没有可用的分享应用")) }
             },
             onDismiss = { sharePreviewFiles = emptyList() },
         )
@@ -1164,7 +1193,7 @@ private fun ShareImagePreviewDialog(
                     items(files.size) { index ->
                         coil3.compose.AsyncImage(
                             model = files[index],
-                            contentDescription = io.github.citynanflower.deepseekchat.ui.i18n.tr("第 ${index + 1} 页"),
+                            contentDescription = io.github.citynanflower.deepseekchat.ui.i18n.tr("第 %d 页").format(index + 1),
                             contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1187,7 +1216,7 @@ private fun ShareImagePreviewDialog(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(DsIcons.close, contentDescription = "关闭", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(DsIcons.close, contentDescription = tr("关闭"), tint = Color.White, modifier = Modifier.size(16.dp))
             }
             savedHint?.let { hint ->
                 Box(
@@ -1269,22 +1298,22 @@ private fun shareText(context: Context, session: LocalSession) {
         putExtra(Intent.EXTRA_SUBJECT, session.title.ifBlank { "DeepSeek ChatBot" })
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, "分享对话"))
+    context.startActivity(Intent.createChooser(intent, tr("分享对话")))
 }
 
 private fun buildMarkdown(session: LocalSession): String {
     val builder = StringBuilder()
-    builder.append("# ").append(session.title.ifBlank { "新对话" }).append("\n\n")
+    builder.append("# ").append(session.title.ifBlank { tr("新对话") }).append("\n\n")
     session.visibleMessages().forEach { message ->
         if (message.role == "user") {
-            builder.append("**用户：**\n\n").append(message.content).append("\n\n")
-            message.files.forEach { builder.append("［附件：").append(it.name).append("］\n\n") }
+            builder.append(tr("**用户：**\n\n")).append(message.content).append("\n\n")
+            message.files.forEach { builder.append(tr("［附件：%s］\n\n").format(it.name)) }
         } else {
             val text = message.blocks.filter { it.str("type") == "text" }.joinToString("") {
                 it.str("text").orEmpty()
             }
             if (text.isNotBlank()) {
-                builder.append("**DeepSeek：**\n\n").append(text).append("\n\n")
+                builder.append(tr("**DeepSeek：**\n\n")).append(text).append("\n\n")
             }
         }
     }
@@ -1306,12 +1335,12 @@ private fun placeholder(state: ChatUiState, english: Boolean = false): String {
         )
     } else {
         listOf(
-            "给 DeepSeek 发送消息",
-            "还有什么想聊的？",
-            "换个角度问问看…",
-            "把想法写下来，我们一起完善",
-            "继续追问，或开启新话题",
-            "准备好就继续吧",
+            tr("给 DeepSeek 发送消息"),
+            tr("还有什么想聊的？"),
+            tr("换个角度问问看…"),
+            tr("把想法写下来，我们一起完善"),
+            tr("继续追问，或开启新话题"),
+            tr("准备好就继续吧"),
         )
     }
     val rounds = state.active?.messages?.count { it.role == "user" } ?: 0

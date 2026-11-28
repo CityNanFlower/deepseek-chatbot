@@ -53,6 +53,7 @@ import io.github.citynanflower.deepseekchat.ui.DraftAttachment
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalIsDark
 import java.io.File
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /** 附件原件路径：应用私有目录 attachments/ 或 images/（与 SessionRepository 约定一致）。 */
 internal fun localFileOf(context: android.content.Context, file: LocalFile): File? {
@@ -210,7 +211,7 @@ internal fun AttachmentFileCard(
             ) {
                 Icon(
                     painter = DsIcons.refresh,
-                    contentDescription = "上传失败，点击重试",
+                    contentDescription = tr("上传失败，点击重试"),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -265,7 +266,7 @@ internal fun AttachmentImageCard(
                 Modifier.fillMaxSize().background(Color(0x59000000)).clickable { onRetry() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(DsIcons.refresh, contentDescription = "上传失败，点击重试", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(DsIcons.refresh, contentDescription = tr("上传失败，点击重试"), tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
         RemoveBadge(onRemove, Modifier.align(Alignment.TopEnd).offset(x = (-5).dp, y = 5.dp))
@@ -290,7 +291,7 @@ private fun RemoveBadge(onRemove: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         Icon(
             painter = DsIcons.closeFill,
-            contentDescription = "移除",
+            contentDescription = tr("移除"),
             tint = Color.White,
             modifier = Modifier.size(11.dp),
         )
@@ -362,7 +363,7 @@ internal fun ImagePreviewDialog(file: File, onDismiss: () -> Unit) {
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(DsIcons.close, contentDescription = "关闭", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(DsIcons.close, contentDescription = tr("关闭"), tint = Color.White, modifier = Modifier.size(16.dp))
             }
         }
     }

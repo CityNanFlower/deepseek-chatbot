@@ -88,6 +88,7 @@ import io.github.citynanflower.deepseekchat.ui.DraftAttachment
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import java.io.File
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 @Composable
 fun Composer(
@@ -142,7 +143,7 @@ fun Composer(
     onHoldCancel: () -> Unit,
     modifier: Modifier = Modifier,
     attachPanel: @Composable () -> Unit = {},
-    caveat: String = "内容由 AI 生成，请仔细甄别",
+    caveat: String = tr("内容由 AI 生成，请仔细甄别"),
     /** 欢迎页：创作工具条悬浮在输入卡上方，不占布局（切模式不顶起欢迎语） */
     floatingToolbar: Boolean = false,
     /** 修改输入：卡片顶部显示「修改输入」条与关闭键（官方同构） */
@@ -360,7 +361,7 @@ fun Composer(
                     ) {
                         Icon(
                             painter = DsIcons.close,
-                            contentDescription = "取消修改",
+                            contentDescription = tr("取消修改"),
                             tint = colors.textPrimary,
                             modifier = Modifier.size(16.dp),
                         )
@@ -581,7 +582,7 @@ fun Composer(
                 ) {
                     CircleToolButton(
                         icon = DsIcons.plusCircle,
-                        contentDescription = "上传文件",
+                        contentDescription = tr("上传文件"),
                         // 官方：展开面板收起键盘（面板与 IME 互斥）
                         onClick = {
                             if (!attachOpen) keyboard?.hide()
@@ -595,7 +596,7 @@ fun Composer(
                     if (holdBar && attachments.isEmpty()) {
                         CircleToolButton(
                             icon = DsIcons.keyboardCircle,
-                            contentDescription = "键盘输入",
+                            contentDescription = tr("键盘输入"),
                             onClick = {
                                 onAttachClose()
                                 onKeyboard()
@@ -606,7 +607,7 @@ fun Composer(
                         val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
                         CircleToolButton(
                             icon = DsIcons.voiceCircle,
-                            contentDescription = "语音输入",
+                            contentDescription = tr("语音输入"),
                             onClick = {
                                 if (attachOpen) {
                                     // 先收起更多面板，等收起动画结束再上按住说话遮罩
@@ -974,7 +975,7 @@ private fun SendStopButton(stop: Boolean, enabled: Boolean, onClick: () -> Unit)
     ) {
         Icon(
             painter = if (stop) DsIcons.stop else DsIcons.send,
-            contentDescription = if (stop) "停止生成" else "发送",
+            contentDescription = if (stop) tr("停止生成") else tr("发送"),
             modifier = Modifier.size(16.dp),
             tint = Color.White,
         )
@@ -1050,7 +1051,7 @@ private fun AttachmentTile(
             ) {
                 Icon(
                     painter = DsIcons.refresh,
-                    contentDescription = "上传失败，点击重试",
+                    contentDescription = tr("上传失败，点击重试"),
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
                 )
@@ -1068,7 +1069,7 @@ private fun AttachmentTile(
         ) {
             Icon(
                 painter = DsIcons.closeFill,
-                contentDescription = "移除",
+                contentDescription = tr("移除"),
                 tint = Color.White,
                 modifier = Modifier.size(12.dp),
             )
@@ -1246,14 +1247,14 @@ private fun ContextStatusBar(
         )
         ContextCard(
             title = io.github.citynanflower.deepseekchat.ui.i18n.tr("token用量"),
-            value = "${compactTokens(cum.total)} · ${cum.cacheHitPercent}%",
+            value = "${formatTokens(cum.total)} · ${cum.cacheHitPercent}%",
             modifier = Modifier.weight(1f),
             onClick = onOpen,
             leading = { CardIcon(DsIcons.quota) },
         )
         ContextCard(
             title = io.github.citynanflower.deepseekchat.ui.i18n.tr("上下文"),
-            value = "${usage.percent}% · ${if (usage.measured) "" else "≈"}${compactTokens(usage.contentTokens)}",
+            value = "${usage.percent}% · ${if (usage.measured) "" else "≈"}${formatTokens(usage.contentTokens)}",
             modifier = Modifier.weight(1f),
             onClick = onOpen,
             leading = { ContextRingIcon(usage.percent) },
@@ -1268,13 +1269,6 @@ private fun ContextStatusBar(
             leading = { CardIcon(DsIcons.cost) },
         )
     }
-}
-
-/** 卡片数字压缩：<10000 原样；10000–99999 用一位小数 K；>=100000 用整数 K。 */
-private fun compactTokens(value: Int): String = when {
-    value < 10_000 -> value.toString()
-    value < 100_000 -> String.format(java.util.Locale.US, "%.1fK", value / 1000.0)
-    else -> "${value / 1000}K"
 }
 
 @Composable

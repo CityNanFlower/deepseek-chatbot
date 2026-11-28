@@ -35,6 +35,8 @@ object DsIcons {
     val dislikeFill: Painter @Composable get() = painterResource(R.drawable.ic_ds_dislike_fill16)
     val playMedia: Painter @Composable get() = painterResource(R.drawable.ic_ds_play_media_outline16)
     val rightUp: Painter @Composable get() = painterResource(R.drawable.ic_ds_right_up_outline14)
+    /** 协议页「在浏览器中打开」：方框 + 右上箭头（官方同款） */
+    val openInNew: Painter @Composable get() = painterResource(R.drawable.ic_ds_open_in_new_outline16)
     // ===== 官方 2.9.0 图标（从官方 APK drawable 提取，命名保持官方）=====
     val offThink: Painter @Composable get() = painterResource(R.drawable.ic_think_outline_16)
     val offSearchWeb: Painter @Composable get() = painterResource(R.drawable.ic_search_web)

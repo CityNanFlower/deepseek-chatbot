@@ -88,8 +88,9 @@ fun UsageCostCard(
             Spacer(Modifier.weight(1f))
             Text(
                 "¥${UsagePricing.money(cost.total)}",
-                fontSize = (20 * scale).sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = (16 * scale).sp,
+                lineHeight = (24 * scale).sp,
+                fontWeight = FontWeight.Bold,
                 color = colors.textPrimary,
             )
         }
@@ -112,18 +113,18 @@ fun UsageCostCard(
                 .background(colors.codeBackground)
                 .padding(horizontal = 14.dp, vertical = 4.dp),
         ) {
-            CostRow("输入", tr("缓存命中"), cost.rate.cacheHit, cost.cacheHitTokens, cost.cacheHitAmount)
+            CostRow(tr("输入"), tr("缓存命中"), cost.rate.cacheHit, cost.cacheHitTokens, cost.cacheHitAmount)
             CostDivider()
-            CostRow("输入", tr("缓存未命中"), cost.rate.cacheMiss, cost.cacheMissTokens, cost.cacheMissAmount)
+            CostRow(tr("输入"), tr("缓存未命中"), cost.rate.cacheMiss, cost.cacheMissTokens, cost.cacheMissAmount)
             CostDivider()
-            CostRow("输出", null, cost.rate.output, cost.outputTokens, cost.outputAmount)
+            CostRow(tr("输出"), null, cost.rate.output, cost.outputTokens, cost.outputAmount)
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OccupancyRing(percent)
             Spacer(Modifier.width(8.dp))
             Text(
-                tr("上下文已占用 ${percent}%"),
+                tr("上下文已占用 %s%%").format(percent),
                 fontSize = (12 * scale).sp,
                 color = colors.textTertiary,
             )
@@ -147,8 +148,9 @@ fun CumulativeCostCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 tr("累计消耗"),
-                fontSize = (17 * scale).sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = (16 * scale).sp,
+                lineHeight = (24 * scale).sp,
+                fontWeight = FontWeight.Bold,
                 color = colors.textPrimary,
             )
             Spacer(Modifier.weight(1f))
@@ -162,7 +164,7 @@ fun CumulativeCostCard(
         if (cost.extraTotal > 0) {
             // 有数字但降级：不展开明细，只在与主数字同侧的小字里交代来源
             Text(
-                tr("其中重新生成 ¥${UsagePricing.money(cost.extraTotal)}"),
+                tr("其中重新生成 ¥%s").format(UsagePricing.money(cost.extraTotal)),
                 fontSize = (12 * scale).sp,
                 lineHeight = (18 * scale).sp,
                 color = colors.textTertiary,
@@ -202,7 +204,7 @@ fun CumulativeCostCard(
             SummaryLine(tr("高峰时段金额"), "¥${UsagePricing.money(cost.peakTotal)}")
             SummaryLine(tr("空闲时段金额"), "¥${UsagePricing.money(cost.offPeakTotal)}")
             SummaryLine(
-                tr(if (cost.extraTotal > 0) "当前分支合计" else "合计"),
+                if (cost.extraTotal > 0) tr("当前分支合计") else tr("合计"),
                 "¥${UsagePricing.money(cost.peakTotal + cost.offPeakTotal)}",
                 emphasize = true,
             )
