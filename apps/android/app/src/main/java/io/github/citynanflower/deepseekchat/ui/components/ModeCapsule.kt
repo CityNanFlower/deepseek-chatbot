@@ -40,6 +40,7 @@ import io.github.citynanflower.deepseekchat.chat.ModeId
 import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 
@@ -54,10 +55,10 @@ private fun modeIcon(mode: ModeId): Painter = when (mode) {
     ModeId.Create -> DsIcons.penFillDual
 }
 
-private fun modeFullLabel(mode: ModeId, english: Boolean = false): String = when (mode) {
-    ModeId.Expert -> if (english) "Expert" else "专家模式"
-    ModeId.Chat -> if (english) "Fast" else "极速模式"
-    ModeId.Create -> if (english) "Create" else "创作模式"
+private fun modeFullLabel(mode: ModeId): String = when (mode) {
+    ModeId.Expert -> tr("专家模式")
+    ModeId.Chat -> tr("极速模式")
+    ModeId.Create -> tr("创作模式")
 }
 
 /**
@@ -75,6 +76,7 @@ fun ModeCapsule(
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
     val english = io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current
+    val haptic = rememberHaptics()
     Box(
         modifier
             .width(DsTokens.modeStageWidthMobile)
@@ -171,7 +173,12 @@ fun ModeCapsule(
                                 Modifier.background(bg)
                             }
                         )
-                        .clickable(enabled = enabled) { if (!active) onSelect(mode) },
+                        .clickable(enabled = enabled) {
+                            if (!active) {
+                                haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Select)
+                                onSelect(mode)
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (active) {
@@ -206,7 +213,7 @@ fun ModeCapsule(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = modeFullLabel(mode, english),
+                            text = modeFullLabel(mode),
                             fontSize = (if (active) DsTokens.fs15 else DsTokens.fs14).sp * scale,
                             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                             color = fg,
@@ -227,6 +234,7 @@ fun CreateTierTabs(
 ) {
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
+    val haptic = rememberHaptics()
     Row(
         modifier
             // 与「深度思考」芯片同高，且不再用黑色描边
@@ -242,7 +250,10 @@ fun CreateTierTabs(
                     .height(28.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .then(if (active) Modifier.background(colors.brandSoft) else Modifier)
-                    .clickable(enabled = enabled) { onSelect(tier) }
+                    .clickable(enabled = enabled) {
+                        haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Select)
+                        onSelect(tier)
+                    }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {

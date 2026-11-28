@@ -43,6 +43,7 @@ import io.github.citynanflower.deepseekchat.context.BUDGET_FOLLOW
 import io.github.citynanflower.deepseekchat.context.budgetLimitsOverride
 import io.github.citynanflower.deepseekchat.context.customLimits
 import io.github.citynanflower.deepseekchat.context.ContextBudgetId
+import io.github.citynanflower.deepseekchat.context.limitsFor
 import io.github.citynanflower.deepseekchat.context.SUMMARY_MAX_TOKENS
 import io.github.citynanflower.deepseekchat.context.SUMMARY_SYSTEM
 import io.github.citynanflower.deepseekchat.context.analyzeSessionContext
@@ -80,6 +81,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 data class SessionSummary(
     val id: String,
@@ -289,7 +291,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteSession(id: String) {
         settings.deleteSharedRecord(id)
-        notify("已删除对话")
+        notify(tr("已删除对话"))
         if (streamSessionId == id) stop()
         val session = repository.load(id)
         session?.messages?.forEach { message -> message.files.forEach(attachments::delete) }
@@ -392,26 +394,26 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addAttachment(uri: Uri) {
         val file = attachments.import(uri) ?: run {
-            notify("无法读取该文件")
+            notify(tr("无法读取该文件"))
             return
         }
         val maxFiles = 50
         if (_state.value.attachments.size >= maxFiles) {
             attachments.delete(file)
-            notify("上传文件最多支持 $maxFiles 个")
+            notify(tr("上传文件最多支持 %s 个").format(maxFiles))
             return
         }
         val purpose = uploadPurposeOf(file)
         // 官方硬限制（§24.8）：图片 64MB；PDF/Word/PPT 等文档 100MB；单条消息文档 ≤20
         if (!file.isImage && _state.value.attachments.count { !it.file.isImage } >= 20) {
             attachments.delete(file)
-            notify("单条消息最多 20 个文档")
+            notify(tr("单条消息最多 20 个文档"))
             return
         }
         val maxMb = if (file.isImage) 64L else 100L
         if (file.size > maxMb * 1024L * 1024L) {
             attachments.delete(file)
-            notify("单个文件最大 $maxMb MB")
+            notify(tr("单个文件最大 %s MB").format(maxMb))
             return
         }
         // 大文档预检：解析文本粗估（size/4）+ 当前上下文，超 1M 窗口直接提示，不坐等 400
@@ -426,7 +428,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 if (usage.contentTokens + estimated > HARD_CONTEXT_WINDOW) {
                     attachments.delete(file)
-                    notify("文档解析后约 ${estimated / 1000}K tokens，加上当前上下文会超过 1M 窗口")
+                    notify(tr("文档解析后约 %s tokens，加上当前上下文会超过 1M 窗口").format(io.github.citynanflower.deepseekchat.ui.components.formatTokens(estimated)))
                     return
                 }
             }
@@ -434,8 +436,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val profile = activeProfile()
         if (file.isImage && !modelSupportsVision(profile.model)) {
             attachments.delete(file)
-            notify("当前模式不支持图片附件，已取消添加")
+            notify(tr("当前模式不支持图片附件，已取消添加"))
             return
+        }
+        // Vision 只认 JPEG/PNG/GIF/WebP：HEIC/HEIF 等 Files API 能上传成功，
+        // 但发送时 /messages 每次都 400（对齐 Web 的扩展名清单，发送前就拦下）
+        if (file.isImage) {
+            val ext = file.name.substringAfterLast('.', "").lowercase()
+            val mimeOk = file.mimeType in setOf("image/jpeg", "image/png", "image/gif", "image/webp")
+            val extOk = ext in setOf("jpg", "jpeg", "png", "gif", "webp")
+            if (!mimeOk && !extOk) {
+                attachments.delete(file)
+                notify(tr("图片仅支持 JPG / PNG / GIF / WebP，请先转换格式（如 HEIC → JPG）"))
+                return
+            }
         }
         val item = DraftAttachment(file, uploading = true)
         val next = _state.value.attachments + item
@@ -459,14 +473,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun startUpload(file: LocalFile, purpose: String?) {
         val apiKey = settings.apiKey()
         if (apiKey.isNullOrBlank()) {
-            markAttachment(file.id) { it.copy(uploading = false, error = "请先填写 API Key") }
+            markAttachment(file.id) { it.copy(uploading = false, error = tr("请先填写 API Key")) }
             return
         }
         uploadJobs[file.id]?.cancel()
         uploadJobs[file.id] = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val bytes = attachments.bytes(file)
-                    ?: error("无法读取本地原件")
+                    ?: error(tr("无法读取本地原件"))
                 val uploaded = client.uploadFile(
                     apiKey = apiKey,
                     filename = file.name,
@@ -485,11 +499,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 // 用户移除附件：静默
             } catch (error: Throwable) {
                 val message = when (error) {
-                    is java.net.SocketTimeoutException -> "上传超时，请重试或移除附件"
+                    is java.net.SocketTimeoutException -> tr("上传超时，请重试或移除附件")
                     is io.github.citynanflower.deepseekchat.api.ApiException ->
-                        if (error.status == 413) "文件超过服务端上限" else "上传失败（${error.status}）"
-                    is java.io.IOException -> "网络中断，上传失败；可重试或移除附件"
-                    else -> "上传失败"
+                        if (error.status == 413) tr("文件超过服务端上限") else tr("上传失败（%s）").format(error.status)
+                    is java.io.IOException -> tr("网络中断，上传失败；可重试或移除附件")
+                    else -> tr("上传失败")
                 }
                 markAttachment(file.id) { it.copy(uploading = false, error = message) }
             } finally {
@@ -600,6 +614,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val updated = active.copy(createModel = if (tier == CreateTier.Pro) ChatModel.Pro.wire else ChatModel.Flash.wire)
         repository.save(updated)
         _state.value = _state.value.copy(active = updated, sessions = summaries())
+        // pro 不支持图片：历史/待发里已有图片时明确告知（此前是静默剔除，用户只看到答非所问）
+        if (tier == CreateTier.Pro) {
+            val hasImage = updated.messages.any { m -> m.files.any { it.isImage } } ||
+                _state.value.attachments.any { it.file.isImage }
+            if (hasImage) notify(tr("强化(pro)模型不支持图片附件，发送时图片将被忽略"))
+        }
     }
 
     fun setSessionPreset(preset: LocalPreset?) {
@@ -640,7 +660,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         if (current.streaming || current.importing) return
         if (current.settings.minorMode && minorCurfewActive(true)) {
-            notify("未成年人模式：每日 20:00–6:00 不可使用")
+            notify(tr("未成年人模式：每日 20:00–6:00 不可使用"))
             return
         }
         val text = current.input.trim()
@@ -651,7 +671,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (files.any { it.uploading || it.error != null }) return
         val apiKey = settings.apiKey()
         if (apiKey.isNullOrBlank()) {
-            notify("请先在设置中填写 API Key")
+            notify(tr("请先在设置中填写 API Key"))
             return
         }
         val active = current.active
@@ -692,15 +712,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             status = "streaming",
             blocks = emptyList(),
         )
-        // 发送前预检（§B6）：管理器关闭时按全量历史估算，超 1M 直接提示，不静默截断也不坐等 400
+        // 发送前预检（§B6）：管理器关闭时按全量历史估算——超过 1M 拒发；
+        // 接近上限（80%）提前预警（关闭状态下没有任何裁剪，用户此前收不到任何「快满了」的提示）
         if (!current.settings.contextManagerEnabled) {
             val estimated = estimateRequestTokens(
                 buildSystemPrompt(session, includeMemory = false),
                 session.visibleMessages() + user,
             )
             if (estimated > HARD_CONTEXT_WINDOW) {
-                notify("输入约 ${estimated / 1000}K tokens，超过服务端 1M 窗口；请开启「上下文与记忆」或减少历史后再发送")
+                notify(tr("输入约 %s tokens，超过服务端 1M 窗口；请开启「上下文与记忆」或减少历史后再发送").format(io.github.citynanflower.deepseekchat.ui.components.formatTokens(estimated)))
                 return
+            }
+            if (estimated > HARD_CONTEXT_WINDOW * 4 / 5) {
+                notify(tr("输入约 %s tokens，接近服务端 1M 窗口；建议开启「上下文与记忆」（自动裁剪旧轮次）或新开会话").format(io.github.citynanflower.deepseekchat.ui.components.formatTokens(estimated)))
             }
         }
         var messages = session.messages.map { message ->
@@ -747,7 +771,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (message.role != "assistant") return
         val user = message.parentId?.let { parentId -> session.messages.firstOrNull { it.id == parentId } }
             ?: return
-        val apiKey = settings.apiKey() ?: run { notify("请先在设置中填写 API Key"); return }
+        val apiKey = settings.apiKey() ?: run { notify(tr("请先在设置中填写 API Key")); return }
         val profile = resolveSessionProfile(session.modeId, session.createModel)
         val thinking = message.thinking || profile.thinkingEnabled(current.settings.thinking)
         val search = message.search
@@ -782,7 +806,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val prefix = session.messages.firstOrNull { it.id == messageId } ?: return
         if (prefix.role != "assistant") return
         val user = prefix.parentId?.let { id -> session.messages.firstOrNull { it.id == id } } ?: return
-        val apiKey = settings.apiKey() ?: run { notify("请先在设置中填写 API Key"); return }
+        val apiKey = settings.apiKey() ?: run { notify(tr("请先在设置中填写 API Key")); return }
         val profile = resolveSessionProfile(session.modeId, session.createModel)
         val assistant = LocalMessage(
             id = UUID.randomUUID().toString(),
@@ -842,11 +866,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val index = visible.indexOfFirst { it.id == originalId }
         val original = visible.getOrNull(index)
         if (original == null || original.role != "user") {
-            notify("原消息不存在，已取消修改")
+            notify(tr("原消息不存在，已取消修改"))
             return
         }
         if (text.isEmpty() && original.files.isEmpty()) {
-            notify("请输入内容")
+            notify(tr("请输入内容"))
             return
         }
         val current = _state.value
@@ -871,8 +895,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 visible.take(index) + user,
             )
             if (estimated > HARD_CONTEXT_WINDOW) {
-                notify("输入约 ${estimated / 1000}K tokens，超过服务端 1M 窗口；请开启「上下文与记忆」或减少历史后再发送")
+                notify(tr("输入约 %s tokens，超过服务端 1M 窗口；请开启「上下文与记忆」或减少历史后再发送").format(io.github.citynanflower.deepseekchat.ui.components.formatTokens(estimated)))
                 return
+            }
+            if (estimated > HARD_CONTEXT_WINDOW * 4 / 5) {
+                notify(tr("输入约 %s tokens，接近服务端 1M 窗口；建议开启「上下文与记忆」（自动裁剪旧轮次）或新开会话").format(io.github.citynanflower.deepseekchat.ui.components.formatTokens(estimated)))
             }
         }
         val assistant = LocalMessage(
@@ -906,7 +933,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             streaming = true,
             editing = false,
             sessions = summaries(),
-            notice = "已重新生成",
+            notice = tr("已重新生成"),
         )
         streamSessionId = updated.id
         streamMessageId = assistant.id
@@ -996,6 +1023,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             var finalBlocks: List<kotlinx.serialization.json.JsonObject> = emptyList()
             var finalUsage: LocalUsage? = null
             var finalStop: String? = null
+            // TPS 纯生成耗时（首个输出增量→流结束，扣除服务端工具往返）；try/catch 各分支共用
+            var netGenTotal: Long? = null
             try {
                 client.streamMessage(apiKey, request, hasFiles).collect { event ->
                     accumulator.apply(event, System.currentTimeMillis())
@@ -1016,6 +1045,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 finalBlocks = accumulator.finish("done", System.currentTimeMillis())
                 finalUsage = accumulator.usage
                 finalStop = accumulator.stopReason
+                // TPS 分母口径：活跃生成时间（相邻输出增量间隔 ≤2s 累计），续写段累加
+                netGenTotal = accumulator.netGenMillis(System.currentTimeMillis())
+                android.util.Log.d(
+                    "TpsDiag",
+                    "deltas=${accumulator.deltaCount} active=${accumulator.genActiveMillis}ms " +
+                        "out=${accumulator.usage?.outputTokens} tok toolWait=${accumulator.toolWaitMillis}ms " +
+                        "net=${netGenTotal}ms tps=${accumulator.usage?.outputTokens?.let { o -> netGenTotal?.takeIf { it > 0 }?.let { o * 1000 / it } }}",
+                )
                 // E1：创作模式被 max_tokens 截断时自动续写（assistant 前缀，追加到同一条回答，≤5 段）
                 var segments = 0
                 while (
@@ -1069,6 +1106,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     finalBlocks = finalBlocks + round.finish("done", System.currentTimeMillis())
                     finalUsage = mergeUsage(finalUsage, round.usage)
                     finalStop = round.stopReason
+                    netGenTotal = (netGenTotal ?: 0L) + (round.netGenMillis(System.currentTimeMillis()) ?: 0L)
                 }
                 finishAssistant(
                     sessionId = session.id,
@@ -1078,6 +1116,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     status = "done",
                     stopReason = finalStop,
                     streamTitle = streamTitle,
+                    netGenMillis = netGenTotal,
                 )
             } catch (cancel: CancellationException) {
                 withContext(NonCancellable) {
@@ -1091,11 +1130,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         status = "stopped",
                         stopReason = finalStop ?: accumulator.stopReason,
                         streamTitle = streamTitle,
+                        netGenMillis = accumulator.netGenMillis(System.currentTimeMillis()) ?: netGenTotal,
                     )
                 }
                 throw cancel
             } catch (error: Throwable) {
-                val message = error.message?.takeIf { it.isNotBlank() } ?: "请求失败"
+                val message = error.message?.takeIf { it.isNotBlank() } ?: tr("请求失败")
                 val blocks = finalBlocks.ifEmpty {
                     accumulator.finish("error", System.currentTimeMillis())
                 }.toMutableList()
@@ -1117,6 +1157,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     status = "error",
                     stopReason = finalStop ?: accumulator.stopReason,
                     streamTitle = streamTitle,
+                    netGenMillis = accumulator.netGenMillis(System.currentTimeMillis()) ?: netGenTotal,
                     error = LocalError(
                         kind = if (error is ApiException) "http" else "network",
                         message = message,
@@ -1169,7 +1210,8 @@ private fun applyAssistantBlocks(
         }
         var updated = active.copy(
             messages = messages,
-            updatedAt = System.currentTimeMillis(),
+            // 流式期间不动 updatedAt：它驱动会话排序与 MainScreens 多处 remember 标量 key，
+            // 每 40ms 变一次会把整页派生计算全部打穿（updatedAt 在 finishAssistant 落盘时更新）。
             title = active.title.takeIf { it.isNotBlank() } ?: streamTitle ?: active.title,
         )
         // 流式期间不刷新会话摘要：repository.list() 会遍历/解析全部会话 JSON，
@@ -1185,6 +1227,7 @@ private fun applyAssistantBlocks(
         status: String,
         stopReason: String?,
         streamTitle: String?,
+        netGenMillis: Long? = null,
         error: LocalError? = null,
     ) {
         // 落盘前先把流式引用位置记号换成正式 [citation:N]（会话/ZIP/分享里不留记号）
@@ -1202,6 +1245,7 @@ private fun applyAssistantBlocks(
                     error = error,
                     prefix = error == null,
                     finishedAt = finishedAt,
+                    netGenMillis = netGenMillis,
                 )
             } else {
                 message
@@ -1221,6 +1265,23 @@ private fun applyAssistantBlocks(
         // 创作模式：标题与采样参数互斥，回答结束后独立生成标题。
         if (updated.modeId == "create" && updated.title.isBlank()) {
             generateTitle(updated, messageId, blocks)
+        }
+        // 打断且尚无正文的轮会被 isUsableReply 整轮丢弃（提问不再发送）——
+        // 占用随之骤降，给一次性提示解释回落原因（用户拍板的 B 方案）
+        if (status == "stopped" && getReplyText(settledBlocks).isBlank()) {
+            notify(tr("本轮已打断：此轮提问与回答不计入后续上下文"))
+        }
+        // 服务端提前结束的两种边界（真机数据）：
+        // 1) done 但正文为空（有思考/工具）——模型搜索完没写答案
+        // 2) 正文以未闭合的 ** / 中文引号 / 冒号直接中断——生成中途被截断
+        if (status == "done") {
+            val replyText = getReplyText(settledBlocks)
+            when {
+                replyText.isBlank() && settledBlocks.isNotEmpty() ->
+                    notify(tr("本轮未生成回答内容（服务端提前结束），可点击重新生成"))
+                replyText.isNotBlank() && isLikelyTruncated(replyText) ->
+                    notify(tr("本轮回答似乎被提前截断，可点击重新生成"))
+            }
         }
         maybeAutoMemory(updated)
         maybeAutoRead(sessionId, messageId, blocks, status)
@@ -1276,12 +1337,12 @@ private fun applyAssistantBlocks(
 
     fun compactContext() {
         val active = _state.value.active ?: return
-        val apiKey = settings.apiKey() ?: run { notify("请先填写 API Key"); return }
+        val apiKey = settings.apiKey() ?: run { notify(tr("请先填写 API Key")); return }
         viewModelScope.launch {
-            notify("正在整理上下文…")
+            notify(tr("正在整理上下文…"))
             runCatching {
-                val prompt = buildSummaryPrompt(active.visibleMessages(), active.memory)
-                    ?: error("还没有可整理的对话内容")
+                val prompt = buildSummaryPrompt(active.visibleMessages(), active.memory, active.memoryUpdatedRounds ?: 0)
+                    ?: error(tr("还没有可整理的对话内容"))
                 val request = buildMessageRequest(
                     model = ChatModel.Flash,
                     system = SUMMARY_SYSTEM,
@@ -1299,30 +1360,37 @@ private fun applyAssistantBlocks(
                     title = false,
                 )
                 val text = StringBuilder()
+                val acc = ReplyAccumulator()
                 client.streamMessage(apiKey, request).collect { event ->
+                    acc.apply(event, System.currentTimeMillis())
                     event.textDelta()?.let { text.append(it) }
                 }
-                text.toString().trim()
-            }.onSuccess { memory ->
+                text.toString().trim() to acc.usage
+            }.onSuccess { (memory, summaryUsage) ->
                 if (memory.isBlank()) {
-                    notify("上下文整理失败，请稍后再试")
+                    notify(tr("上下文整理失败，请稍后再试"))
                     return@onSuccess
                 }
                 val latest = repository.load(active.id) ?: return@onSuccess
                 val now = System.currentTimeMillis()
+                val rounds = getContextRounds(latest.visibleMessages()).size
                 val updated = latest.copy(
                     memory = memory,
                     updatedAt = now,
                     memoryUpdatedAt = now,
-                    memoryUpdatedRounds = getContextRounds(latest.visibleMessages()).size,
+                    memoryUpdatedRounds = rounds,
+                    memorySummaryUsage = mergeUsage(latest.memorySummaryUsage, summaryUsage),
+                    memoryEvents = (latest.memoryEvents + io.github.citynanflower.deepseekchat.local.MemoryEvent(
+                        at = now, source = "manual", rounds = rounds, chars = memory.length,
+                    )).takeLast(20),
                 )
                 repository.save(updated)
                 if (_state.value.active?.id == active.id) {
                     _state.value = _state.value.copy(active = updated)
                 }
-                notify("上下文已整理")
+                notify(tr("上下文已整理"))
             }.onFailure {
-                notify("上下文整理失败，请稍后再试")
+                notify(tr("上下文整理失败，请稍后再试"))
             }
         }
     }
@@ -1332,26 +1400,54 @@ private fun applyAssistantBlocks(
         val updated = active.copy(memory = null)
         repository.save(updated)
         _state.value = _state.value.copy(active = updated)
-        notify("已清除长期记忆")
+        notify(tr("已清除长期记忆"))
+    }
+
+    /** 回答明显未写完的启发式：未闭合的加粗符号，或直接断在中文引号/冒号上（正常回答不会这样收尾） */
+    private fun isLikelyTruncated(text: String): Boolean {
+        val t = text.trimEnd()
+        if (t.isEmpty()) return false
+        if (t.count { it == '*' } % 2 == 1) return true
+        return t.last() in "「『："
     }
 
     private fun maybeAutoMemory(session: LocalSession) {
         val current = _state.value.settings
-        if (!current.contextManagerEnabled || !current.autoMemory) return
+        android.util.Log.d("AutoMemory", "enter: cm=${current.contextManagerEnabled}")
+        // 自动压缩是「上下文与记忆」的固有能力，随主开关生效，不可单独剥离
+        if (!current.contextManagerEnabled) return
         val usage = analyzeSessionContext(
             session,
             resolveContextBudget(current.contextBudget, session.modeId),
             true,
             limitsOverride = budgetLimitsOverride(current.contextBudget, current.contextBudgetCustomK),
         )
-        if (!usage.shouldCompact) return
-        // 冷却与轮次间隔（§10.1/§25.3）：5 分钟内或不足 8 轮不重复整理；对话太短（<3 轮）也不值得。
+        // 触发条件三选一：
+        // 1) 发生裁剪（droppedRounds>0，对齐 Web）
+        // 2) 到达压缩线 shouldCompact（softLimit 的 3/4）
+        // 3) 任一轮服务端实测完整输入（input+cache）超过对话预算——
+        //    真机数据：带图搜索轮本地估算 9K vs 服务端实测 68K（图搜结果真实成本远大于
+        //    title+snippet 估算），仅靠本地估算两个条件都够不着，带图会话永不整理。
+        //    取全部轮的最大值而非 lastUsage：最新轮实测可能回落（服务端对历史搜索结果的处理），
+        //    用 lastUsage 会把之前轮的超预算观测冲掉（模拟器实测复现：lastMeasured=765 < 68K 轮）
+        val maxMeasuredInput = session.visibleMessages().mapNotNull { m -> m.usage }
+            .maxOfOrNull { it.inputTokens + it.cacheCreationInputTokens + it.cacheReadInputTokens } ?: 0
+        val measuredOverBudget = maxMeasuredInput > limitsFor(usage.budgetId).dialogueBudget
+        android.util.Log.d(
+            "AutoMemory",
+            "gates: shouldCompact=${usage.shouldCompact} dropped=${usage.plan.droppedRounds} " +
+                "maxMeasured=$maxMeasuredInput dlgBudget=${limitsFor(usage.budgetId).dialogueBudget} " +
+                "overBudget=$measuredOverBudget rounds=${usage.plan.totalRounds} blocked=${memoryCooldownState(session).blocked}",
+        )
+        if (!usage.shouldCompact && usage.plan.droppedRounds == 0 && !measuredOverBudget) return
+        // 冷却与轮次间隔（§10.1/§25.3）：5 分钟内或不足 8 轮不重复整理；对话太短（<2 轮）也不值得。
+        // 门槛从 3 放宽到 2：带图/联网会话 2 轮就可能触发裁剪，3 轮门槛会让首次整理永远不来。
         if (memoryCooldownState(session).blocked) return
-        if (usage.plan.totalRounds < 3) return
+        if (usage.plan.totalRounds < 2) return
         val apiKey = settings.apiKey() ?: return
         viewModelScope.launch {
             runCatching {
-                val prompt = buildSummaryPrompt(session.visibleMessages(), session.memory) ?: return@runCatching
+                val prompt = buildSummaryPrompt(session.visibleMessages(), session.memory, session.memoryUpdatedRounds ?: 0) ?: return@runCatching
                 val request = buildMessageRequest(
                     model = ChatModel.Flash,
                     system = SUMMARY_SYSTEM,
@@ -1364,22 +1460,41 @@ private fun applyAssistantBlocks(
                     title = false,
                 )
                 val text = StringBuilder()
+                val acc = ReplyAccumulator()
                 client.streamMessage(apiKey, request).collect { event ->
+                    acc.apply(event, System.currentTimeMillis())
                     event.textDelta()?.let { text.append(it) }
                 }
                 val memory = text.toString().trim()
                 if (memory.isNotBlank()) {
                     val latest = repository.load(session.id) ?: return@runCatching
                     val now = System.currentTimeMillis()
-                    repository.save(
-                        latest.copy(
-                            memory = memory,
-                            updatedAt = now,
-                            memoryUpdatedAt = now,
-                            memoryUpdatedRounds = getContextRounds(latest.visibleMessages()).size,
-                        )
+                    val rounds = getContextRounds(latest.visibleMessages()).size
+                    val updated = latest.copy(
+                        memory = memory,
+                        updatedAt = now,
+                        memoryUpdatedAt = now,
+                        memoryUpdatedRounds = rounds,
+                        memorySummaryUsage = mergeUsage(latest.memorySummaryUsage, acc.usage),
+                        memoryEvents = (latest.memoryEvents + io.github.citynanflower.deepseekchat.local.MemoryEvent(
+                            at = now, source = "auto", rounds = rounds, chars = memory.length,
+                        )).takeLast(20),
                     )
+                    repository.save(updated)
+                    // 关键：同步内存 active。否则下一次 send()/finishAssistant() 会以
+                    // memory=null 的旧 active 整对象落盘，把刚整理出的记忆覆盖销毁，
+                    // 记忆注入 system 也从未生效（用户反馈「记忆里一直看不到」的主因）。
+                    if (_state.value.active?.id == session.id) {
+                        _state.value = _state.value.copy(active = updated)
+                    }
+                    // 成功也提示：否则「没触发」和「触发了但看不到」无法区分（冷却内不重复打扰）
+                    notify(tr("已自动整理记忆（%s 字），可在上下文与记忆页查看").format(memory.length))
+                } else {
+                    notify(tr("自动整理记忆未产出内容，可手动「立即整理」重试"))
                 }
+            }.onFailure {
+                // 原实现完全静默：Key 无 flash 权限/余额不足/断网时用户永远不知道为什么没有记忆
+                notify(tr("自动整理记忆失败：%s").format(it.message?.takeIf { m -> m.isNotBlank() } ?: tr("请求异常")))
             }
         }
     }
@@ -1393,7 +1508,7 @@ private fun applyAssistantBlocks(
         // 首启填完 Key 即完成引导：直接进欢迎页，不再插入一次性引导页
         if (settings.hasApiKey()) settings.onboarded = true
         refreshSettings()
-        if (settings.hasApiKey()) verifyKey() else notify("API Key 不能为空")
+        if (settings.hasApiKey()) verifyKey() else notify(tr("API Key 不能为空"))
     }
 
     fun setThinking(value: Boolean) {
@@ -1465,7 +1580,7 @@ private fun applyAssistantBlocks(
                 }
                 settings.avatarPath = file.absolutePath
                 refreshSettings()
-            }.onFailure { notify("头像保存失败，请重试") }
+            }.onFailure { notify(tr("头像保存失败，请重试")) }
         }
     }
 
@@ -1481,7 +1596,7 @@ private fun applyAssistantBlocks(
                 getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }.getOrNull()
             if (bytes == null) {
-                notify("图片读取失败或过大，请换一张试试")
+                notify(tr("图片读取失败或过大，请换一张试试"))
                 return@launch
             }
             val file = java.io.File(getApplication<Application>().filesDir, "avatar")
@@ -1559,13 +1674,12 @@ private fun applyAssistantBlocks(
 
     fun setContextManagerEnabled(value: Boolean) {
         settings.contextManagerEnabled = value
+        // 简化心智（用户要求）：打开「上下文与记忆」即默认开启自动压缩，
+        // 不再要求单独打开子开关；用户仍可在子开关处手动关掉
+        if (value) settings.autoMemory = true
         refreshSettings()
     }
 
-    fun setAutoMemory(value: Boolean) {
-        settings.autoMemory = value
-        refreshSettings()
-    }
 
     fun setLocation(value: String?) {
         settings.location = value
@@ -1594,7 +1708,11 @@ private fun applyAssistantBlocks(
     }
 
     private fun refreshSettings() {
-        _state.value = _state.value.copy(settings = snapshotSettings())
+        _state.value = _state.value.copy(
+            settings = snapshotSettings(),
+            // 设置页「创作模型档」修改后，欢迎页轨道即时同步（否则 UI 与真正落库的档位不一致）
+            welcomeCreateTier = createTier(settings.createModelTier),
+        )
     }
 
     private fun snapshotSettings() = SettingsState(
@@ -1630,14 +1748,14 @@ private fun applyAssistantBlocks(
         val apiKey = settings.apiKey() ?: return
         viewModelScope.launch {
             runCatching { client.verifyKey(apiKey) }
-                .onFailure { notify("API Key 无效，请检查后重试：${it.message}") }
+                .onFailure { notify(tr("API Key 无效，请检查后重试：%s").format(it.message)) }
         }
     }
 
     fun loadBalance(refresh: Boolean = false, onResult: ((Boolean) -> Unit)? = null) {
         val apiKey = settings.apiKey()
         if (apiKey.isNullOrBlank()) {
-            _state.value = _state.value.copy(balance = BalanceState(error = "填入 API Key 后可查询余额"))
+            _state.value = _state.value.copy(balance = BalanceState(error = tr("填入 API Key 后可查询余额")))
             onResult?.invoke(false)
             return
         }
@@ -1710,11 +1828,11 @@ private fun applyAssistantBlocks(
                 val export = repository.buildExportBundle()
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                     PortableArchive.write(export.bundle, out, export.imageFiles)
-                } ?: error("无法写入文件")
+                } ?: error(tr("无法写入文件"))
             }.onSuccess {
-                notify("已导出全部会话（Portable v3，含图片）")
+                notify(tr("已导出全部会话（Portable v3，含图片）"))
             }.onFailure {
-                notify("导出失败：${it.message}")
+                notify(tr("导出失败：%s").format(it.message))
             }
         }
     }
@@ -1725,11 +1843,11 @@ private fun applyAssistantBlocks(
                 val export = repository.buildExportBundle(ids)
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                     PortableArchive.write(export.bundle, out, export.imageFiles)
-                } ?: error("无法写入文件")
+                } ?: error(tr("无法写入文件"))
             }.onSuccess {
-                notify("已导出 ${ids.size} 个会话（Portable v3，含图片）")
+                notify(tr("已导出 %s 个会话（Portable v3，含图片）").format(ids.size))
             }.onFailure {
-                notify("导出失败：${it.message}")
+                notify(tr("导出失败：%s").format(it.message))
             }
         }
     }
@@ -1740,11 +1858,11 @@ private fun applyAssistantBlocks(
                 val export = repository.buildExportBundle(listOf(id))
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
                     PortableArchive.write(export.bundle, out, export.imageFiles)
-                } ?: error("无法写入文件")
+                } ?: error(tr("无法写入文件"))
             }.onSuccess {
-                notify("已导出 1 个会话（Portable v3，含图片）")
+                notify(tr("已导出 1 个会话（Portable v3，含图片）"))
             }.onFailure {
-                notify("导出失败：${it.message}")
+                notify(tr("导出失败：%s").format(it.message))
             }
         }
     }
@@ -1767,7 +1885,14 @@ private fun applyAssistantBlocks(
 
     fun sharedRecords(): List<SharedRecord> = settings.sharedRecords()
 
-    fun recordShare(sessionId: String?, title: String, format: String, groups: Int, anchorMessageId: String? = null) {
+    fun recordShare(
+        sessionId: String?,
+        title: String,
+        format: String,
+        groups: Int,
+        anchorMessageId: String? = null,
+        excerpt: String? = null,
+    ) {
         val id = sessionId ?: return
         if (id.isBlank() || groups <= 0) return
         settings.recordShare(
@@ -1778,6 +1903,7 @@ private fun applyAssistantBlocks(
                 format = format,
                 groups = groups,
                 anchorMessageId = anchorMessageId,
+                excerpt = excerpt,
             ),
         )
     }
@@ -1799,9 +1925,9 @@ private fun applyAssistantBlocks(
         }
         notify(
             when (value) {
-                "like" -> "已记录：喜欢"
-                "dislike" -> "已记录：不喜欢，后续回答会参考"
-                else -> "已取消反馈"
+                "like" -> tr("已记录：喜欢")
+                "dislike" -> tr("已记录：不喜欢，后续回答会参考")
+                else -> tr("已取消反馈")
             },
         )
     }
@@ -1810,7 +1936,7 @@ private fun applyAssistantBlocks(
     private fun systemWithFeedbackHints(sessionId: String, prompt: String): String {
         val hints = settings.feedbackHints(sessionId)
         if (hints.isEmpty()) return prompt
-        return prompt + "\n\n用户在以往回答中明确表达过以下不满，请在后续回答中避免同类问题：\n" +
+        return prompt + tr("\n\n用户在以往回答中明确表达过以下不满，请在后续回答中避免同类问题：\n") +
             hints.joinToString("\n") { "- $it" }
     }
 
@@ -1827,11 +1953,11 @@ private fun applyAssistantBlocks(
         if (current.status != VoiceInputStatus.Idle) return true // 已经录着
         if (_state.value.importing) return false
         if (_state.value.streaming) {
-            notify("正在生成回复，请稍候再试")
+            notify(tr("正在生成回复，请稍候再试"))
             return false
         }
         if (settings.apiKey().isNullOrBlank()) {
-            notify("请先在设置中填写 API Key")
+            notify(tr("请先在设置中填写 API Key"))
             return false
         }
         voiceHoldMode = true
@@ -1842,19 +1968,19 @@ private fun applyAssistantBlocks(
         try {
             voiceRecorder = io.github.citynanflower.deepseekchat.voice.VoiceRecorder.start {
                 if (voiceOperation == operation) {
-                    notify("已达到单次录音时长上限")
+                    notify(tr("已达到单次录音时长上限"))
                     stopVoiceInput(cancelled = false)
                 }
             }
         } catch (_: SecurityException) {
             _voiceInput.value = VoiceInputState()
             performHaptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Error)
-            notify("无法使用麦克风，请在系统设置中允许访问")
+            notify(tr("无法使用麦克风，请在系统设置中允许访问"))
             return false
         } catch (_: Throwable) {
             _voiceInput.value = VoiceInputState()
             performHaptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Error)
-            notify("语音识别失败，请稍后再试")
+            notify(tr("语音识别失败，请稍后再试"))
             return false
         }
         voiceStartedAt = System.currentTimeMillis()
@@ -1927,7 +2053,7 @@ private fun applyAssistantBlocks(
                         }
                     } else {
                         performHaptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Warning)
-                        notify("未识别到语音内容")
+                        notify(tr("未识别到语音内容"))
                     }
                     _voiceInput.value = VoiceInputState()
                 }
@@ -1936,7 +2062,7 @@ private fun applyAssistantBlocks(
             } catch (_: Throwable) {
                 if (voiceOperation == operation) {
                     performHaptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Error)
-                    notify("语音识别失败，请稍后再试")
+                    notify(tr("语音识别失败，请稍后再试"))
                     _voiceInput.value = VoiceInputState()
                 }
             }
@@ -1947,7 +2073,7 @@ private fun applyAssistantBlocks(
     fun holdTooShort() {
         voiceHoldMode = false
         stopVoiceInput(cancelled = true)
-        notify("按住说话，松开发送")
+        notify(tr("按住说话，松开发送"))
     }
 
     private fun performHaptic(pattern: io.github.citynanflower.deepseekchat.voice.HapticPattern) {
@@ -1965,7 +2091,7 @@ private fun applyAssistantBlocks(
     fun toggleReadAloud(messageId: String, text: String) {
         val apiKey = settings.apiKey()
         if (apiKey.isNullOrBlank()) {
-            notify("请先在设置中填写 API Key")
+            notify(tr("请先在设置中填写 API Key"))
             return
         }
         performHaptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Tap)
@@ -2093,11 +2219,11 @@ private fun applyAssistantBlocks(
                             val n = input.read(buf)
                             if (n <= 0) break
                             total += n
-                            if (total > 1024L * 1024 * 1024) error("归档超过 1024MB 上限")
+                            if (total > 1024L * 1024 * 1024) error(tr("归档超过 1024MB 上限"))
                             out.write(buf, 0, n)
                         }
                     }
-                } ?: error("无法读取文件")
+                } ?: error(tr("无法读取文件"))
                 val bundle = PortableArchive.readZip(tmp, streamImages = true)
                 val importedCount = repository.mergeAll(bundle, tmp)
                 tmp.delete()
@@ -2108,15 +2234,15 @@ private fun applyAssistantBlocks(
                     importing = false,
                     sessions = summaries(),
                     notice = if (importedCount > 0) {
-                        "已导入 $importedCount 个会话"
+                        tr("已导入 %s 个会话").format(importedCount)
                     } else {
-                        "没有新增会话"
+                        tr("没有新增会话")
                     },
                 )
             }.onFailure {
                 _state.value = _state.value.copy(
                     importing = false,
-                    notice = "导入失败：${it.message}",
+                    notice = tr("导入失败：%s").format(it.message),
                 )
             }
         }
@@ -2131,11 +2257,11 @@ private fun applyAssistantBlocks(
     }
 
     private fun userMessageForError(message: String?): String {
-        val text = message?.takeIf { it.isNotBlank() } ?: return "网络异常，请检查你的网络状况"
+        val text = message?.takeIf { it.isNotBlank() } ?: return tr("网络异常，请检查你的网络状况")
         return when {
-            text.contains("Insufficient Balance", true) -> "账户余额不足，请充值后重试"
-            text.contains("invalid api key", true) || text.contains("401") -> "API Key 无效或已失效"
-            text.contains("429", true) || text.contains("rate", true) -> "请求过于频繁，请稍后再试"
+            text.contains("Insufficient Balance", true) -> tr("账户余额不足，请充值后重试")
+            text.contains("invalid api key", true) || text.contains("401") -> tr("API Key 无效或已失效")
+            text.contains("429", true) || text.contains("rate", true) -> tr("请求过于频繁，请稍后再试")
             else -> text
         }
     }
@@ -2147,7 +2273,8 @@ private fun applyAssistantBlocks(
     private fun createSessionFromWelcome(): LocalSession {
         val welcome = _state.value
         val mode = if (welcome.settings.showModeSelector) welcome.welcomeMode else ModeId.from(welcome.settings.defaultMode)
-        val tier = createTier(welcome.settings.createModelTier)
+        // 档位以欢迎页 UI 状态为唯一真源（曾因 settings/state 不同步导致「选了强化、发出后回标准且按 flash 计费」）
+        val tier = welcome.welcomeCreateTier
         val preset = welcome.welcomePreset
         val session = repository.newSession(
             modeId = mode.wire,
@@ -2184,7 +2311,7 @@ private fun applyAssistantBlocks(
     private fun summaries(): List<SessionSummary> = repository.list().map { session ->
         SessionSummary(
             id = session.id,
-            title = session.title.ifBlank { "新对话" },
+            title = session.title.ifBlank { tr("新对话") },
             updatedAt = session.updatedAt,
             pinned = session.pinned,
             messageCount = session.messages.size,

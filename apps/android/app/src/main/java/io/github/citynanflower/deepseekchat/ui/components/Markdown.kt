@@ -76,6 +76,7 @@ import io.github.citynanflower.deepseekchat.ui.DsTokens
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import io.github.citynanflower.deepseekchat.ui.LocalIsDark
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 轻量 Markdown 渲染：标题/段落/列表/引用/代码块/表格/分隔线/图片/行内样式/引用角标。
@@ -105,7 +106,21 @@ fun MarkdownText(
     /** 上报选区首行位置（工具条锚点，窗口坐标） */
     onSelectionAnchor: (SelectionAnchor) -> Unit = {},
 ) {
-    val blocks = remember(markdown, streaming) { parseMarkdown(markdown) }
+    // 流式预闭合：chunk 增量到达时 **/` 可能尚未闭合，Markdown 解析会把未配对符号按字面渲染，
+    // 观感就是「输出里经常闪出单独的 **」。末尾自动补一个闭合符让粗体/代码即时成型；
+    // 完成后（streaming=false）原文已配对，不做处理。
+    val displayMarkdown = remember(markdown, streaming) {
+        if (streaming) {
+            var m = markdown
+            // String.count 只有谓词重载，用 split 计出现次数
+            if (m.split("**").size - 1 == 1) m += "**"
+            if (m.count { it == '`' } % 2 == 1) m += "`"
+            m
+        } else {
+            markdown
+        }
+    }
+    val blocks = remember(displayMarkdown, streaming) { parseMarkdown(displayMarkdown) }
     val selectionDensity = androidx.compose.ui.platform.LocalDensity.current
     val scale = LocalFontScale.current
     val colors = LocalDeepSeekColors.current
@@ -429,7 +444,9 @@ private fun richInline(
     }
     // 引用角标（§25.2）：文中任意位置的一整组 [citation:N] 都渲染成一个内联块，
     // 放不下时整组换行、不会被拆开；选择模式不渲染（保持字符 offset 与复制口径）。
-    val citeRuns = if (selection == null) citationRunsAll(text) else emptyList()
+    // 正则扫描按段落文本缓存：流式期间未变段落不再每 chunk 重扫全文。
+    val allCiteRuns = remember(text) { citationRunsAll(text) }
+    val citeRuns = if (selection == null) allCiteRuns else emptyList()
     val citeKeys = citeRuns.indices.map { "cite-$it" }
     var annotated = inlineAnnotated(text, onCitationClick, variant, range, highlightColor, keys, citeKeys)
     val citationContent = LinkedHashMap<String, InlineTextContent>()
@@ -875,7 +892,7 @@ private fun CodeBlock(language: String?, code: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = language?.takeIf { it.isNotBlank() } ?: "代码",
+                text = language?.takeIf { it.isNotBlank() } ?: tr("代码"),
                 fontSize = (13 * scale).sp,
                 lineHeight = (20 * scale).sp,
                 color = colors.textTertiary,
@@ -883,7 +900,7 @@ private fun CodeBlock(language: String?, code: String) {
             )
             Icon(
                 Icons.Outlined.ContentCopy,
-                contentDescription = "复制代码",
+                contentDescription = tr("复制代码"),
                 tint = colors.textTertiary,
                 modifier = Modifier
                     .size(18.dp)
@@ -897,7 +914,8 @@ private fun CodeBlock(language: String?, code: String) {
                 .padding(16.dp)
         ) {
             Text(
-                text = highlightCode(code, language),
+                // 高亮结果按内容缓存：流式期间未变代码块不重做逐 token 高亮（O(代码长度)/重组）
+                text = remember(code, language, colors) { highlightCode(code, language, colors.textTertiary) },
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontSize = (DsTokens.fontMarkdownCodeBlock.size * scale).sp,
@@ -1606,12 +1624,11 @@ private val KEYWORDS = setOf(
     "fn", "mut", "match", "loop", "break", "continue", "static", "final", "extends", "implements",
 )
 
-@Composable
-private fun highlightCode(code: String, language: String?): AnnotatedString {
-    val colors = LocalDeepSeekColors.current
+// 非 Composable + 颜色作参数：调用点用 remember(code, language, colors) 缓存高亮结果，
+// 流式期间未变代码块不再每重组重做逐 token 高亮
+private fun highlightCode(code: String, language: String?, commentColor: Color): AnnotatedString {
     val keyword = Color(0xFF8B5CF6)
     val stringColor = Color(0xFF16A34A)
-    val commentColor = colors.textTertiary
     val numberColor = Color(0xFFD97706)
     val commentMark = when (language?.lowercase()) {
         "python", "py", "bash", "sh", "shell", "yaml", "yml", "toml", "ruby" -> "#"

@@ -151,6 +151,8 @@ val LocalFontScale = staticCompositionLocalOf { 1f }
 /** 图标/dp 比例（官方纯密度比，level 2 封顶）：图标随字号长但有上限 */
 val LocalIconScale = staticCompositionLocalOf { 1f }
 val LocalIsDark = staticCompositionLocalOf { false }
+/** 震动反馈开关（设置 → 应用 → 震动反馈）：组件统一读它决定点击是否震动 */
+val LocalHaptics = staticCompositionLocalOf { true }
 
 /**
  * 语音通话全屏层的配色（对齐 Web voiceCall/VoiceCallOverlay.module.css）：
@@ -233,6 +235,8 @@ fun DeepSeekTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     fontScale: Float = 1f,
     iconScale: Float = 1f,
+    /** 震动反馈总开关；离屏渲染（分享卡片）传 false */
+    hapticsEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkDeepSeekColors else LightDeepSeekColors
@@ -268,6 +272,7 @@ fun DeepSeekTheme(
         LocalFontScale provides fontScale,
         LocalIconScale provides iconScale,
         LocalIsDark provides darkTheme,
+        LocalHaptics provides hapticsEnabled,
     ) {
         MaterialTheme(
             colorScheme = scheme,

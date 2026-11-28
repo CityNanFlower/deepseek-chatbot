@@ -41,6 +41,7 @@ import io.github.citynanflower.deepseekchat.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,6 +80,8 @@ import io.github.citynanflower.deepseekchat.local.str
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import io.github.citynanflower.deepseekchat.ui.LocalIsDark
+import kotlinx.coroutines.launch
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /** 思考折叠条上报：位置、文案、展开态与展开内容底边（窗口坐标），用于「已思考」常驻条。 */
 data class ReasoningAnchorInfo(
@@ -128,6 +131,10 @@ fun MessageItem(
     onUsage: (LocalMessage) -> Unit = {},
     /** 回答正文首行在窗口中的 y（自动跟随到「输出第一行贴顶」用） */
     onAnswerAnchor: (Float?) -> Unit = {},
+    /** 思考块自动折叠前上报将被收起的高度（px），宿主先预滚再折叠，正文零位移 */
+    onReasoningAutoCollapse: (Int) -> Unit = {},
+    /** 摘录分享成功：把被摘录文本交给宿主写入「我分享过的对话」 */
+    onExcerptShared: (String) -> Unit = {},
 ) {
     val colors = LocalDeepSeekColors.current
     val highlightAlpha = remember { Animatable(0f) }
@@ -194,6 +201,8 @@ fun MessageItem(
                 shareMode = shareMode,
                 onUsage = onUsage,
                 onAnswerAnchor = onAnswerAnchor,
+                onReasoningAutoCollapse = onReasoningAutoCollapse,
+                onExcerptShared = onExcerptShared,
                 modifier = Modifier,
             )
         }
@@ -264,7 +273,7 @@ private fun CollapseToggle(up: Boolean, onClick: () -> Unit) {
     ) {
         Icon(
             painter = DsIcons.chevronDown,
-            contentDescription = if (up) "收起" else "展开",
+            contentDescription = if (up) tr("收起") else tr("展开"),
             tint = if (dark) Color(0xFFCFD3D6) else Color(0xFF545557),
             modifier = Modifier
                 .size(14.dp)
@@ -289,6 +298,7 @@ private fun UserMessageItem(
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
     val clipboard = LocalClipboardManager.current
+    val haptic = rememberHaptics()
     var expanded by remember(message.id) { mutableStateOf(false) }
     var showExpand by remember(message.id) { mutableStateOf(false) }
     // 官方长消息折叠：超过 8 行才折叠（不是固定高度）
@@ -367,6 +377,7 @@ private fun UserMessageItem(
                     onLongPress = { off ->
                         if (!selecting) {
                             pressOffset = off
+                            haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.LongPress)
                             menuOpen = true
                         }
                     },
@@ -529,7 +540,7 @@ private fun UserMessageItem(
                 ) {
                     DSIconButton(
                         icon = DsIcons.chevronRight,
-                        contentDescription = "上一个提问版本",
+                        contentDescription = tr("上一个提问版本"),
                         onClick = {
                             userSiblings.getOrNull(branchIndex - 1)?.let { onSwitchVersion(it.id) }
                         },
@@ -546,7 +557,7 @@ private fun UserMessageItem(
                     )
                     DSIconButton(
                         icon = DsIcons.chevronRight,
-                        contentDescription = "下一个提问版本",
+                        contentDescription = tr("下一个提问版本"),
                         onClick = {
                             userSiblings.getOrNull(branchIndex + 1)?.let { onSwitchVersion(it.id) }
                         },
@@ -575,7 +586,7 @@ private fun UserMessageItem(
                     )
                     if (text.isNotBlank()) {
                         clipboard.setText(AnnotatedString(text))
-                        onToast("已复制")
+                        onToast(tr("已复制"))
                     }
                     selecting = false
                 },
@@ -603,7 +614,7 @@ private fun UserMessageItem(
                 icon = DsIcons.copy,
                 onClick = {
                     clipboard.setText(AnnotatedString(message.content))
-                    onToast("已复制")
+                    onToast(tr("已复制"))
                     menuOpen = false
                 },
             )
@@ -664,29 +675,58 @@ private fun AssistantMessageItem(
     shareMode: Boolean = false,
     onUsage: (LocalMessage) -> Unit = {},
     onAnswerAnchor: (Float?) -> Unit = {},
+    /**
+     * 思考块自动折叠前上报将被收起的高度（px）。宿主先 `dispatchRawDelta(-height)`
+     * 预滚，再让折叠瞬时生效——正文首行在屏幕上不动。
+     */
+    onReasoningAutoCollapse: (Int) -> Unit = {},
+    /** 摘录分享成功：把被摘录文本交给宿主写入「我分享过的对话」 */
+    onExcerptShared: (String) -> Unit = {},
 ) {
     val colors = LocalDeepSeekColors.current
+    // 摘录卡是异步 Compose 渲染，需要在组合作用域里启动
+    val shareScope = androidx.compose.runtime.rememberCoroutineScope()
     val view = remember(message.blocks, streaming) { buildReplyView(message.blocks, streaming) }
     val parsedBlocks = remember(view.answerMarkdown) {
         view.answerMarkdown?.let { parseMarkdown(it) } ?: emptyList()
     }
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
+    val haptic: (io.github.citynanflower.deepseekchat.voice.HapticPattern) -> Unit =
+        rememberHaptics()
     // 官方「搜索结果」来源面板：点「N 个网页」或正文角标都会打开，角标定位到对应条目
     var sourcesOpen by remember(message.id) { mutableStateOf(false) }
     var sourcesIndex by remember(message.id) { mutableStateOf(0) }
+    // 抽屉当前展示的是哪一组来源：点角标 → 只展示正文实际引用的条目；
+    // 「N 个网页」/思考链搜索行 → 全量。序号块仍显示原始编号，和角标一一对应。
+    var sheetSources by remember(message.id) {
+        mutableStateOf<List<io.github.citynanflower.deepseekchat.chat.Source>>(emptyList())
+    }
+    // 正文里实际出现过的引用编号（按首次出现顺序去重）
+    val citedSources = remember(view.answerMarkdown, view.sources) {
+        val cited = LinkedHashSet<Int>()
+        Regex("""\[citation:(\d+)]""").findAll(view.answerMarkdown.orEmpty()).forEach { match ->
+            match.groupValues[1].toIntOrNull()?.let(cited::add)
+        }
+        view.sources.filter { it.index in cited }.sortedBy { it.index }
+    }
     // 思考链「已浏览 N 个页面」抽屉
     var browseOpen by remember(message.id) { mutableStateOf(false) }
     var browseSources by remember(message.id) {
         mutableStateOf<List<io.github.citynanflower.deepseekchat.chat.Source>>(emptyList())
     }
-    val openSources: (Int) -> Unit = { index ->
+    val openSources: (List<io.github.citynanflower.deepseekchat.chat.Source>, Int) -> Unit = { list, index ->
+        sheetSources = list
         sourcesIndex = index
         sourcesOpen = true
     }
     val citationClick: (Int) -> Unit = { number ->
+        haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Tap)
         if (view.sources.isNotEmpty()) {
-            openSources(number - 1)
+            // 只列这条回答真正引用过的网页；点了哪个编号就定位到哪一条
+            val list = citedSources.ifEmpty { view.sources }
+            val position = list.indexOfFirst { it.index == number }
+            openSources(list, if (position >= 0) position else (number - 1).coerceIn(0, list.lastIndex))
         } else {
             onCitation(number)
         }
@@ -711,7 +751,8 @@ private fun AssistantMessageItem(
     val doCopy: () -> Unit = {
         clipboard.setText(AnnotatedString(getReplyText(message.blocks)))
         copied = true
-        onToast("已复制")
+        haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Success)
+        onToast(tr("已复制"))
     }
     val doLike: () -> Unit = {
         val next = if (liked == true) null else true
@@ -839,6 +880,7 @@ private fun AssistantMessageItem(
                             longPressY = off.y
                             longPressX = off.x
                             briefPress = true
+                            haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.LongPress)
                             menuOpen = true
                         }
                     },
@@ -852,13 +894,14 @@ private fun AssistantMessageItem(
                 autoCollapse = thinkingAutoCollapse,
                 lineColor = if (LocalIsDark.current) colors.border else Color(0xFFE5E5E5),
                 dotColor = if (LocalIsDark.current) Color(0xFF8E9094) else Color(0xFFA2A4A6),
-                onOpenSearchSources = { openSources(0) },
+                onOpenSearchSources = { openSources(view.sources, 0) },
                 onOpenBrowseSources = { sources ->
                     browseSources = sources
                     browseOpen = true
                 },
                 onHeaderAnchor = onReasoningAnchor,
                 collapseSignal = collapseReasoningSignal,
+                onAutoCollapse = onReasoningAutoCollapse,
             )
             Spacer(Modifier.height(14.dp))
         }
@@ -909,7 +952,7 @@ private fun AssistantMessageItem(
                             onCopy = {
                                 if (selectedText.isNotBlank()) {
                                     clipboard.setText(AnnotatedString(selectedText))
-                                    onToast("已复制")
+                                    onToast(tr("已复制"))
                                 }
                                 exitSelection()
                             },
@@ -919,11 +962,20 @@ private fun AssistantMessageItem(
                                 }
                             },
                             onShare = {
-                                if (selectedText.isNotBlank()) {
-                                    ExcerptShare.share(
-                                        context,
-                                        ExcerptShare.build(context, session.title, listOf(selectedText)),
-                                    )
+                                val range = wholeSel
+                                if (selectedText.isNotBlank() && range != null) {
+                                    // 摘录卡走 Compose 渲染（与分享长图同视觉，选区外灰字 + 上下渐隐）
+                                    shareScope.launch {
+                                        val file = ExcerptCardCompose.render(
+                                            context,
+                                            session.title,
+                                            wholeText,
+                                            range.start,
+                                            range.end,
+                                        )
+                                        val ok = file?.let { ExcerptShare.shareFile(context, it) } == true
+                                        if (ok) onExcerptShared(selectedText) else onToast(tr("分享失败，请稍后重试"))
+                                    }
                                 }
                                 exitSelection()
                             },
@@ -953,7 +1005,8 @@ private fun AssistantMessageItem(
 
         if (view.sources.isNotEmpty() && view.answerMarkdown != null) {
             Spacer(Modifier.height(16.dp))
-            SourcesRow(view.sources, onClick = { openSources(0) })
+            // 「N 个网页」永远是全量入口
+            SourcesRow(view.sources, onClick = { openSources(view.sources, 0) })
         }
 
         if (!shareMode && !streaming &&
@@ -980,7 +1033,7 @@ private fun AssistantMessageItem(
                     androidx.compose.animation.Crossfade(targetState = copied, animationSpec = androidx.compose.animation.core.tween(180)) { done ->
                         Icon(
                             if (done) DsIcons.check else DsIcons.copy,
-                            contentDescription = "复制",
+                            contentDescription = tr("复制"),
                             tint = if (done) colors.brand else actionTint,
                             modifier = Modifier.size(16.dp),
                         )
@@ -988,7 +1041,7 @@ private fun AssistantMessageItem(
                 }
                 DSIconButton(
                     icon = if (liked == true) DsIcons.likeFill else DsIcons.like,
-                    contentDescription = "喜欢",
+                    contentDescription = tr("喜欢"),
                     onClick = doLike,
                     size = 30.dp,
                     iconSize = 16.dp,
@@ -996,7 +1049,7 @@ private fun AssistantMessageItem(
                 )
                 DSIconButton(
                     icon = if (liked == false) DsIcons.dislikeFill else DsIcons.dislike,
-                    contentDescription = "不喜欢",
+                    contentDescription = tr("不喜欢"),
                     onClick = doDislike,
                     size = 30.dp,
                     iconSize = 16.dp,
@@ -1018,7 +1071,7 @@ private fun AssistantMessageItem(
                 } else {
                     DSIconButton(
                         icon = DsIcons.playMedia,
-                        contentDescription = "朗读",
+                        contentDescription = tr("朗读"),
                         onClick = { onReadAloud(message.id, getReplyText(message.blocks)) },
                         size = 30.dp,
                         iconSize = 16.dp,
@@ -1027,7 +1080,7 @@ private fun AssistantMessageItem(
                 }
                 DSIconButton(
                     icon = DsIcons.share,
-                    contentDescription = "分享",
+                    contentDescription = tr("分享"),
                     onClick = { onShare(message) },
                     size = 30.dp,
                     iconSize = 16.dp,
@@ -1037,7 +1090,7 @@ private fun AssistantMessageItem(
                 if (message.usage != null) {
                     DSIconButton(
                         icon = DsIcons.quota,
-                        contentDescription = "本轮用量",
+                        contentDescription = tr("本轮用量"),
                         onClick = { onUsage(message) },
                         size = 30.dp,
                         iconSize = 16.dp,
@@ -1048,7 +1101,7 @@ private fun AssistantMessageItem(
                 Spacer(Modifier.weight(1f))
                 DSIconButton(
                     icon = DsIcons.refresh,
-                    contentDescription = "重新生成",
+                    contentDescription = tr("重新生成"),
                     onClick = { onRegenerate(message.id) },
                     size = 30.dp,
                     iconSize = 16.dp,
@@ -1192,7 +1245,7 @@ private fun AssistantMessageItem(
                         ) {
                             DSIconButton(
                                 icon = DsIcons.chevronRight,
-                                contentDescription = "上一个版本",
+                                contentDescription = tr("上一个版本"),
                                 onClick = {
                                     siblings.getOrNull(siblingIndex - 1)?.let { onSwitchVersion(it.id) }
                                 },
@@ -1209,7 +1262,7 @@ private fun AssistantMessageItem(
                             )
                             DSIconButton(
                                 icon = DsIcons.chevronRight,
-                                contentDescription = "下一个版本",
+                                contentDescription = tr("下一个版本"),
                                 onClick = {
                                     siblings.getOrNull(siblingIndex + 1)?.let { onSwitchVersion(it.id) }
                                 },
@@ -1234,9 +1287,9 @@ private fun AssistantMessageItem(
             }
         }
         // 来源/浏览页面抽屉在生成中也应可用（点击搜索行/浏览行时立即打开）
-        if (sourcesOpen && view.sources.isNotEmpty()) {
+        if (sourcesOpen && sheetSources.isNotEmpty()) {
             SourcesSheet(
-                sources = view.sources,
+                sources = sheetSources,
                 initialIndex = sourcesIndex,
                 onOpen = { url -> runCatching { uriHandler.openUri(url) } },
                 onDismiss = { sourcesOpen = false },
@@ -1246,7 +1299,7 @@ private fun AssistantMessageItem(
             SourcesSheet(
                 sources = browseSources,
                 initialIndex = 0,
-                title = "浏览的网页",
+                title = tr("浏览的网页"),
                 onOpen = { url -> runCatching { uriHandler.openUri(url) } },
                 onDismiss = { browseOpen = false },
             )
@@ -1270,6 +1323,12 @@ private fun ReasoningCard(
     onOpenBrowseSources: (List<io.github.citynanflower.deepseekchat.chat.Source>) -> Unit = {},
     onHeaderAnchor: (ReasoningAnchorInfo?) -> Unit = {},
     collapseSignal: Int = 0,
+    /**
+     * 自动折叠即将发生：上报「将被收起的思考内容高度（px）」。
+     * 宿主据此先把视口向下预滚同样的距离，再让卡片瞬时收起——
+     * 两次变化在同一帧抵消，正文首行在屏幕上零位移（不再出现「先滚下去再滚回来」）。
+     */
+    onAutoCollapse: (Int) -> Unit = {},
 ) {
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
@@ -1300,8 +1359,17 @@ private fun ReasoningCard(
     // 中间步骤切换（思考→搜索→浏览…）不再触发折叠/展开。
     var expanded by remember(cardKey) { mutableStateOf(streaming || !autoCollapse) }
     var userToggled by remember(cardKey) { mutableStateOf(false) }
+    // 自动折叠不播高度动画：动画会让正文首行用 180ms 慢慢上移，观感就是「输出完后屏幕动一下」。
+    // 瞬时收起 + 宿主预补偿（见 onAutoCollapse）才能做到零位移；手动点开/收起仍保留动画。
+    var instantCollapse by remember(cardKey) { mutableStateOf(false) }
+    // 展开内容（限高窗口本身）的高度：折叠时正文上移量正好等于它
+    var contentHeightPx by remember(cardKey) { mutableIntStateOf(0) }
     LaunchedEffect(streaming, autoCollapse) {
-        if (!streaming && autoCollapse && !userToggled) expanded = false
+        if (!streaming && autoCollapse && !userToggled && expanded) {
+            if (contentHeightPx > 0) onAutoCollapse(contentHeightPx)
+            instantCollapse = true
+            expanded = false
+        }
     }
     // 宿主点击顶部常驻「已思考」条：立即收起整个思考过程
     LaunchedEffect(collapseSignal) {
@@ -1347,7 +1415,7 @@ private fun ReasoningCard(
         else -> io.github.citynanflower.deepseekchat.ui.i18n.tr("已思考")
     }
     val headerText = streamingStatus ?: if (totalThinkSeconds != null) {
-        if (english) "Thought for ${totalThinkSeconds}s" else "已思考（用时 ${totalThinkSeconds} 秒）"
+        tr("已思考（用时 %s 秒）").format(totalThinkSeconds)
     } else {
         io.github.citynanflower.deepseekchat.ui.i18n.tr("已思考")
     }
@@ -1402,6 +1470,7 @@ private fun ReasoningCard(
                 .onGloballyPositioned { headerY = it.positionInWindow().y }
                 .clickable {
                     userToggled = true
+                    instantCollapse = false
                     expanded = !expanded
                 },
             verticalAlignment = Alignment.CenterVertically,
@@ -1434,22 +1503,35 @@ private fun ReasoningCard(
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
-            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)),
+            enter = if (instantCollapse) {
+                androidx.compose.animation.EnterTransition.None
+            } else {
+                androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)) +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))
+            },
+            exit = if (instantCollapse) {
+                androidx.compose.animation.ExitTransition.None
+            } else {
+                androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(180)) +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+            },
         ) {
-            // 仅流式（思考中/输出中）限高滚动；完整输出后展开为全量内容
-            // 自动折叠关闭时不再给思考过程设固定窗口：让它完整展开，跟随规则与正文一致
-            val windowed = streaming && autoCollapse
+            // 限高条件：流式中，或「自动折叠开且尚未被用户手动操作过的展开态」。
+            // 后者保证输出结束的一瞬间不会先移除 300dp 限制（内容 >300dp 时会先弹开再折叠，
+            // 观感就是用户反馈的「输出完后屏幕刷新/动一下」）。
+            // 用户手动点开的思考过程不窗口化：全部展开直接读完（用户：结束后展开应该是全部展开）。
+            val windowed = autoCollapse && (streaming || (expanded && !userToggled))
             val browseLabel = when {
                 browseSteps.any { it.status == "wip" } -> io.github.citynanflower.deepseekchat.ui.i18n.tr("正在浏览网页…")
                 browseSteps.isNotEmpty() && browseSteps.all { it.status == "failed" } -> io.github.citynanflower.deepseekchat.ui.i18n.tr("浏览网页失败")
-                else -> if (english) "Browsed ${browseSteps.size} pages" else "已浏览 ${browseSteps.size} 个页面"
+                else -> tr("已浏览 %s 个页面").format(browseSteps.size)
             }
             Box(
                 Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned {
                         contentBottomY = it.positionInWindow().y + it.size.height
+                        contentHeightPx = it.size.height
                     }
                     // 窗口比上一版更紧凑（用户：窗口再窄一点）
                     .then(if (windowed) Modifier.heightIn(max = 300.dp) else Modifier)
@@ -1458,7 +1540,14 @@ private fun ReasoningCard(
                 androidx.compose.foundation.layout.Column(
                     Modifier
                         .fillMaxWidth()
-                        .then(if (windowed) Modifier.verticalScroll(scroll).blockParentScroll() else Modifier)
+                        .then(
+                            if (windowed) {
+                                // nestedScroll 需在 verticalScroll 外侧，才能拦住窗口滚到顶后的剩余手势
+                                Modifier.blockParentScroll().verticalScroll(scroll)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .padding(bottom = 19.dp),
                 ) {
                     renderedIndices.forEachIndexed { position, index ->
@@ -1520,10 +1609,8 @@ private fun ReasoningCard(
                                                 "failed" -> io.github.citynanflower.deepseekchat.ui.i18n.tr("联网搜索暂不可用")
                                                 else -> if (step.results.isEmpty()) {
                                                     io.github.citynanflower.deepseekchat.ui.i18n.tr("未搜索到合适内容")
-                                                } else if (english) {
-                                                    "Found ${step.results.size} pages"
                                                 } else {
-                                                    "搜索到 ${step.results.size} 个网页"
+                                                    tr("搜索到 %s 个网页").format(step.results.size)
                                                 }
                                             },
                                             fontSize = (15f * scale).sp,
@@ -1696,267 +1783,20 @@ private fun TimelineRail(
 }
 
 @Composable
-private fun ThinkingCard(
-    step: io.github.citynanflower.deepseekchat.chat.ReplyStep.ThinkingStep,
-    streaming: Boolean,
-    autoCollapse: Boolean,
-    lineColor: Color,
-    dotColor: Color,
-) {
-    val colors = LocalDeepSeekColors.current
-    val scale = LocalFontScale.current
-    val thinkingTint = if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) colors.textTertiary else Color(0xFF7D7F85)
-    var expanded by remember(step.key) { mutableStateOf(streaming || !autoCollapse) }
-    // 用户手动展开/收起后尊重用户选择，不再自动折叠（官方同手感）
-    var userToggled by remember(step.key) { mutableStateOf(false) }
-    LaunchedEffect(streaming, autoCollapse) {
-        if (streaming) {
-            expanded = true
-            userToggled = false
-        } else if (!userToggled && autoCollapse) {
-            expanded = false
-        }
-    }
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 34.dp)
-                .clickable {
-                    userToggled = true
-                    expanded = !expanded
-                },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 官方折叠条：纯文字 + 紧随其后的 chevron，无左侧图标/圆点
-            Text(
-                text = when {
-                    streaming -> io.github.citynanflower.deepseekchat.ui.i18n.tr("正在思考…")
-                    step.seconds != null -> if (io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current) {
-                        "Thought for ${step.seconds}s"
-                    } else {
-                        "已思考（用时 ${step.seconds} 秒）"
-                    }
-                    else -> io.github.citynanflower.deepseekchat.ui.i18n.tr("已思考")
-                },
-                // 复刻版思考标题 16.75sp/26sp、#7D7F85（暗=tertiary）
-                fontSize = (16.75f * scale).sp,
-                lineHeight = (26f * scale).sp,
-                color = thinkingTint,
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                painter = DsIcons.chevronRight,
-                contentDescription = null,
-                tint = thinkingTint,
-                modifier = Modifier
-                    .size(14.dp)
-                    .rotate(if (expanded) 90f else 0f),
-            )
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
-            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(180)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)),
-        ) {
-            // 官方展开态：左侧竖线 + 首行圆点（时间线只存在于展开内容）
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                    .padding(top = 2.dp),
-            ) {
-                Column(
-                    Modifier
-                        .width(16.dp)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.width(16.dp).height(24.dp)) {
-                        Box(
-                            Modifier
-                                .offset(x = 5.dp, y = 9.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(dotColor)
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .width(1.dp)
-                            .weight(1f)
-                            .background(lineColor)
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f).padding(bottom = 19.dp)) {
-                    val markdown = step.blocks.joinToString("\n\n") { it.str("thinking").orEmpty() }
-                    MarkdownText(
-                        markdown = markdown,
-                        variant = MarkdownVariant.Thinking,
-                        contentColor = thinkingTint,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchStepCard(
-    step: io.github.citynanflower.deepseekchat.chat.ReplyStep.SearchStep,
-) {
-    val colors = LocalDeepSeekColors.current
-    val scale = LocalFontScale.current
-    val english = io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current
-    var expanded by remember(step.key) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(DsIcons.globe, contentDescription = null, tint = colors.mdSecondary, modifier = Modifier.size(15.dp))
-            Text(
-                text = when (step.status) {
-                    "wip" -> "搜索中…"
-                    "failed" -> "联网搜索暂不可用"
-                    else -> if (step.results.isEmpty()) {
-                                                    io.github.citynanflower.deepseekchat.ui.i18n.tr("未搜索到合适内容")
-                                                } else if (english) {
-                                                    "Found ${step.results.size} pages"
-                                                } else {
-                                                    "搜索到 ${step.results.size} 个网页"
-                                                }
-                },
-                // 官方搜索状态行 15/24 W400 次要色
-                fontSize = (15f * scale).sp,
-                lineHeight = (24f * scale).sp,
-                color = colors.mdSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            if (step.results.isNotEmpty()) {
-                Icon(
-                    painter = DsIcons.chevronDown,
-                    contentDescription = null,
-                    tint = colors.mdSecondary,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(if (expanded) 180f else 0f)
-                        .clickable { expanded = !expanded },
-                )
-            }
-        }
-        if (step.queries.isNotEmpty()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                step.queries.take(3).forEach { query -> SearchQueryChip(query) }
-            }
-        }
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                step.results.forEach { source ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.codeBackground)
-                            .padding(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.Text(
-                                source.siteName,
-                                fontSize = (12f * scale).sp,
-                                lineHeight = (17f * scale).sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.mdSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        androidx.compose.material3.Text(
-                            source.title,
-                            fontSize = (16f * scale).sp,
-                            lineHeight = (25f * scale).sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.textPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        source.snippet?.let {
-                            androidx.compose.material3.Text(
-                                it,
-                                fontSize = (13f * scale).sp,
-                                lineHeight = (20f * scale).sp,
-                                color = colors.mdSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** 官方搜索关键词 chip：圆角 12dp、底 #F5F5F5/#292929、padding h8/v2、文字 13/20。 */
-@Composable
-private fun SearchQueryChip(text: String) {
-    val colors = LocalDeepSeekColors.current
-    val scale = LocalFontScale.current
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (LocalIsDark.current) Color(0xFF292929) else Color(0xFFF5F5F5))
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text,
-            fontSize = (13f * scale).sp,
-            lineHeight = (20f * scale).sp,
-            color = colors.mdSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun ToolStepRow(step: io.github.citynanflower.deepseekchat.chat.ReplyStep.ToolStep) {
-    val colors = LocalDeepSeekColors.current
-    val scale = LocalFontScale.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(DsIcons.globe, contentDescription = null, tint = colors.mdSecondary, modifier = Modifier.size(15.dp))
-        Text(
-            "${step.label}${if (step.status == "wip") "…" else ""}",
-            fontSize = (15f * scale).sp,
-            lineHeight = (24f * scale).sp,
-            color = colors.mdSecondary,
-        )
-    }
-}
-
-@Composable
 private fun SourcesRow(sources: List<io.github.citynanflower.deepseekchat.chat.Source>, onClick: () -> Unit) {
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
+    val haptic = rememberHaptics()
     // 官方来源摘要 pill（真机 o5）：4 枚重叠链条图标 +「N 个网页」15/24、圆角 100、1dp 描边、高 34
     Row(
         Modifier
             .heightIn(min = 34.dp)
             .clip(RoundedCornerShape(100.dp))
             .border(1.dp, colors.border, RoundedCornerShape(100.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Tap)
+                onClick()
+            }
             .padding(start = 14.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1967,11 +1807,7 @@ private fun SourcesRow(sources: List<io.github.citynanflower.deepseekchat.chat.S
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            if (io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current) {
-                "${sources.size} pages"
-            } else {
-                "${sources.size} 个网页"
-            },
+            tr("%s 个网页").format(sources.size),
             fontSize = (15f * scale).sp,
             lineHeight = (24f * scale).sp,
             color = if (io.github.citynanflower.deepseekchat.ui.LocalIsDark.current) Color(0xFFE5E5E5) else Color(0xFF545557),
@@ -2118,9 +1954,9 @@ private class ExcerptTextToolbar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 listOf(
-                    Triple("复制", DsIcons.copy) { copy?.invoke(); onToast("已复制"); hide() },
-                    Triple("全选", DsIcons.checked) { selectAll?.invoke() },
-                    Triple("分享", DsIcons.share) {
+                    Triple(tr("复制"), DsIcons.copy) { copy?.invoke(); onToast(tr("已复制")); hide() },
+                    Triple(tr("全选"), DsIcons.checked) { selectAll?.invoke() },
+                    Triple(tr("分享"), DsIcons.share) {
                         // 先复制选区到剪贴板再读回，生成摘录图（官方：分享选中内容=摘录图片）
                         copy?.invoke()
                         val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager

@@ -5,33 +5,84 @@ import androidx.compose.runtime.compositionLocalOf
 /** 是否使用英文界面（settings.locale == en-US，或 system 且系统语言为英文）。 */
 val LocalEnglish = compositionLocalOf { false }
 
-/** 全局语言开关：非 Composable 的文案也能翻译；语言变化时整棵界面因 state 变化重组。 */
+/**
+ * 全局语言开关：非 Composable 的文案也能翻译；语言变化时整棵界面因 state 变化重组。
+ * current 为语言代码（zh / en / 未来的 ja…）；新增语言只需在 LanguageTables 注册词表。
+ */
 object AppLanguage {
     @Volatile
-    var english: Boolean = false
+    var current: String = "zh"
+
+    /** 兼容旧调用点：是否英文界面。 */
+    val english: Boolean
+        get() = current == "en"
+}
+
+/**
+ * 语言词表注册表：语言代码 -> 中文 key 到该语言的 Map。
+ * 新增语言：在 StringsExtra.kt 新建一个与 EN_EXTRA 同构的 Map，注册到 tables 即可，
+ * 设置页的语言选项会自动出现（names 可选，仅用于显示语言自称）。
+ */
+object LanguageTables {
+    /** 已注册语言词表；en 的 EN_CORE 由 translate() 优先查询（Core 优先于 Extra）。 */
+    val tables: MutableMap<String, Map<String, String>> = mutableMapOf(
+        "en" to EN_EXTRA,
+    )
+
+    /** 语言代码 -> 语言自称（语言选项显示用；未登记时回退语言代码）。 */
+    val names: MutableMap<String, String> = linkedMapOf(
+        "zh" to "中文 (简体中文)",
+        "en" to "English",
+    )
+
+    /** 语言代码 -> 设置里保存的 locale 值。 */
+    fun localeFor(lang: String): String = when (lang) {
+        "zh" -> "zh-CN"
+        "en" -> "en-US"
+        else -> lang
+    }
+
+    /**
+     * 设置页语言选项（不含「跟随系统」）：locale 值 to 显示名。
+     * 只要在 tables 注册了词表，选项就会自动出现；names 仅用于美化显示名。
+     */
+    fun options(): List<Pair<String, String>> {
+        val langs = LinkedHashSet<String>()
+        langs.addAll(names.keys)
+        langs.addAll(tables.keys)
+        return langs.map { lang -> localeFor(lang) to (names[lang] ?: lang) }
+    }
+
+    /** 查词表：en 先查 EN_CORE，再查注册表；其他语言查注册表。 */
+    fun translate(lang: String, zh: String): String? {
+        if (lang == "en") EN_CORE[zh]?.let { return it }
+        return tables[lang]?.get(zh)
+    }
 }
 
 /**
  * 界面系统文案翻译：源文案为中文。
- * 顺序：显式 en → 精确词表 → 动态规则（带数字/变量的句子）→ 原文。
+ * 顺序：中文界面直接返回 → 显式 en → 当前语言词表 → 英文动态规则 → 原文（便于其他语言渐进翻译）。
  * 用户内容（消息、会话标题、预设正文等）不会出现在词表里，保持原样。
  */
 fun tr(zh: String, en: String? = null): String {
-    if (!AppLanguage.english) return zh
+    val lang = AppLanguage.current
+    if (lang == "zh") return zh
     if (en != null) return en
-    EN_CORE[zh]?.let { return it }
-    EN_EXTRA[zh]?.let { return it }
-    return dynamicTranslate(zh)
+    LanguageTables.translate(lang, zh)?.let { return it }
+    if (lang == "en") return dynamicTranslate(zh)
+    return zh
 }
 
 /** 多行文本（帮助文章等）逐行翻译：保留原有换行与 Markdown 结构。 */
 fun trBlock(text: String): String {
-    if (!AppLanguage.english) return text
+    val lang = AppLanguage.current
+    if (lang == "zh") return text
     return text.split('\n').joinToString("\n") { line ->
         if (line.isBlank()) {
             line
         } else {
-            EN_CORE[line] ?: EN_EXTRA[line] ?: dynamicTranslate(line)
+            LanguageTables.translate(lang, line) ?: if (lang == "en") dynamicTranslate(line) else line
         }
     }
 }
@@ -39,7 +90,7 @@ fun trBlock(text: String): String {
 /** 非 Composable 场景：english 由调用方传入。 */
 fun trStatic(zh: String, english: Boolean, en: String? = null): String {
     if (!english) return zh
-    return en ?: EN_CORE[zh] ?: EN_EXTRA[zh] ?: dynamicTranslate(zh)
+    return en ?: LanguageTables.translate("en", zh) ?: dynamicTranslate(zh)
 }
 
 private val ROUNDS_PREFIX = Regex("^(\\d+) / (\\d+) 轮进入请求$")
@@ -142,7 +193,7 @@ private fun dynamicTranslate(zh: String): String {
     }
     SWITCHED.matchEntire(zh)?.let {
         val label = it.groupValues[1]
-        val localized = EN_CORE[label] ?: EN_EXTRA[label] ?: label
+        val localized = LanguageTables.translate("en", label) ?: label
         return "Switched to “$localized”"
     }
     DELETE_MANY.matchEntire(zh)?.let {

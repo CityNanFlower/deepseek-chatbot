@@ -83,6 +83,7 @@ fun DsButton(
 ) {
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
+    val haptic = rememberHaptics()
     val bg = when (style) {
         DsButtonStyle.Primary -> colors.brand
         DsButtonStyle.Outlined -> Color.Transparent
@@ -94,6 +95,8 @@ fun DsButton(
     }
     Box(
         modifier
+            // 禁用态必须可见地「置灰」（原来只拦点击，视觉与可点态一致 → 用户误以为没生效）
+            .alpha(if (enabled) 1f else 0.35f)
             .defaultMinSize(minWidth = 72.dp)
             .height(40.dp)
             .clip(RoundedCornerShape(50))
@@ -107,7 +110,10 @@ fun DsButton(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Tap)
+                    onClick()
+                },
             )
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
@@ -323,6 +329,7 @@ fun DsActionMenuItem(
     }
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
+    val haptic = rememberHaptics()
     val fg = when {
         danger -> colors.danger
         tint != null -> tint
@@ -336,7 +343,10 @@ fun DsActionMenuItem(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Tap)
+                    onClick()
+                },
             )
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -383,6 +393,7 @@ fun DsMenuItem(
         )
     }
     val scale = LocalFontScale.current
+    val haptic = rememberHaptics()
     Row(
         modifier
             .fillMaxWidth()
@@ -390,7 +401,10 @@ fun DsMenuItem(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptic(io.github.citynanflower.deepseekchat.voice.HapticPattern.Tap)
+                    onClick()
+                },
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -467,6 +481,9 @@ fun DsToast(message: String?, modifier: Modifier = Modifier) {
 @Composable
 fun DsCenterTip(message: String?, modifier: Modifier = Modifier) {
     val scale = LocalFontScale.current
+    // 与 DsToast 同口径：退出动画期间保留最后一条文案，避免先变成空框再淡出
+    var lastMessage by remember { mutableStateOf<String?>(message) }
+    LaunchedEffect(message) { if (message != null) lastMessage = message }
     Box(modifier.fillMaxSize().padding(48.dp), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible = message != null,
@@ -474,7 +491,7 @@ fun DsCenterTip(message: String?, modifier: Modifier = Modifier) {
             exit = fadeOut(tween(150)),
         ) {
             Text(
-                message.orEmpty(),
+                io.github.citynanflower.deepseekchat.ui.i18n.tr(lastMessage.orEmpty()),
                 fontSize = (DsTokens.fs14 * scale).sp,
                 lineHeight = (22 * scale).sp,
                 color = Color.White,

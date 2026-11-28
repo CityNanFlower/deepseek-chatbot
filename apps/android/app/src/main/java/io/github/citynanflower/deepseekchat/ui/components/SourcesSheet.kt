@@ -43,6 +43,7 @@ import io.github.citynanflower.deepseekchat.chat.Source
 import io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors
 import io.github.citynanflower.deepseekchat.ui.LocalFontScale
 import coil3.compose.AsyncImage
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 官方「搜索结果」来源面板（2.9.0 实拍）：
@@ -55,7 +56,7 @@ fun SourcesSheet(
     initialIndex: Int,
     onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
-    title: String = "搜索结果",
+    title: String = tr("搜索结果"),
 ) {
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
@@ -103,7 +104,7 @@ fun SourcesSheet(
                         Box(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) {
                             DSIconButton(
                                 icon = DsIcons.close20,
-                                contentDescription = "关闭",
+                                contentDescription = tr("关闭"),
                                 onClick = onDismiss,
                                 size = 40.dp,
                                 iconSize = 20.dp,

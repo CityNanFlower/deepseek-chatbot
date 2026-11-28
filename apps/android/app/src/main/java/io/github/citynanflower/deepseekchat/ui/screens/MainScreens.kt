@@ -90,53 +90,30 @@ import io.github.citynanflower.deepseekchat.ui.components.WhaleMark
 import io.github.citynanflower.deepseekchat.ui.components.ModeCapsule
 import java.time.LocalTime
 import kotlin.random.Random
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
-private val greetingHello = listOf(
-    "你好，让我们开始聊天吧",
-    "你好，有什么我能帮你的吗？",
-    "你好，我能帮什么忙吗？",
-    "嗨！今天想聊些什么？",
+// 问候语只保留一份中文源文案，按当前语言经 tr() 翻译；getter 避免顶层 val 冻结语言。
+private val greetingHello: List<String> get() = listOf(
+    tr("你好，让我们开始聊天吧"),
+    tr("你好，有什么我能帮你的吗？"),
+    tr("你好，我能帮什么忙吗？"),
+    tr("嗨！今天想聊些什么？"),
 )
-private val greetingWelcomeBack = listOf("欢迎回来，随时开始吧", "欢迎回来，想从哪里开始？")
-private val greetingLateNight = listOf("深夜好，还在忙吗？", "夜深了，注意休息，也随时聊聊")
-
-private val greetingHelloEn = listOf(
-    "Hello, let's start chatting",
-    "Hello! How can I help you?",
-    "Hi! What can I do for you?",
-    "Hey! What would you like to talk about?",
-)
-private val greetingWelcomeBackEn = listOf("Welcome back. Ready when you are.", "Welcome back! Where shall we start?")
-private val greetingLateNightEn = listOf("Working late? I'm here if you need me.", "It's late — take care, and chat anytime.")
+private val greetingWelcomeBack: List<String> get() = listOf(tr("欢迎回来，随时开始吧"), tr("欢迎回来，想从哪里开始？"))
+private val greetingLateNight: List<String> get() = listOf(tr("深夜好，还在忙吗？"), tr("夜深了，注意休息，也随时聊聊"))
 
 /** 与 Web greeting.ts 同池：深夜专属，其余时段问候 + 通用问候，有历史会话加欢迎回来 */
-private fun pickGreeting(hasHistory: Boolean, english: Boolean = false): String {
+private fun pickGreeting(hasHistory: Boolean): String {
     val hour = LocalTime.now().hour
-    val pool = if (english) {
-        if (hour >= 23 || hour < 5) {
-            greetingLateNightEn
-        } else {
-            buildList {
-                add(
-                    when {
-                        hour < 12 -> "Good morning! How can I help?"
-                        hour < 18 -> "Good afternoon! How can I help?"
-                        else -> "Good evening! How can I help?"
-                    },
-                )
-                addAll(greetingHelloEn)
-                if (hasHistory) addAll(greetingWelcomeBackEn)
-            }
-        }
-    } else if (hour >= 23 || hour < 5) {
+    val pool = if (hour >= 23 || hour < 5) {
         greetingLateNight
     } else {
         buildList {
             add(
                 when {
-                    hour < 12 -> "早上好，我能帮什么忙吗？"
-                    hour < 18 -> "下午好，我能帮什么忙吗？"
-                    else -> "晚上好，我能帮什么忙吗？"
+                    hour < 12 -> tr("早上好，我能帮什么忙吗？")
+                    hour < 18 -> tr("下午好，我能帮什么忙吗？")
+                    else -> tr("晚上好，我能帮什么忙吗？")
                 },
             )
             addAll(greetingHello)
@@ -179,7 +156,7 @@ fun WelcomeScreen(
 ) {
     val colors = LocalDeepSeekColors.current
     val english = io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current
-    val greeting = remember(english) { pickGreeting(state.sessions.isNotEmpty(), english) }
+    val greeting = remember(english) { pickGreeting(state.sessions.isNotEmpty()) }
     val mode = if (state.settings.showModeSelector) state.welcomeMode else ModeId.from(state.settings.defaultMode)
     val profile = resolveSessionProfile(
         mode.wire,
@@ -331,6 +308,8 @@ fun ChatScreen(
 
     onToast: (String) -> Unit = {},
 ) {
+    // 回到底部等零散控件的震动反馈（统一受设置开关控制）
+    val hapticContext = androidx.compose.ui.platform.LocalContext.current
     var attachOpen by remember { mutableStateOf(false) }
     var holdBar by remember { mutableStateOf(false) }
     // 官方口径（用户实机确认）：打开侧边栏时更多面板默认关闭
@@ -343,29 +322,35 @@ fun ChatScreen(
         }
     }
     val messages = session.visibleMessages()
-    // 分享选择：组 = 用户问题 + 当前可见回答（branch 取 selectedChildId 的可见链）
-    val shareGroups = remember(messages) {
-        val out = ArrayList<ShareGroup>()
-        var i = 0
-        while (i < messages.size) {
-            val m = messages[i]
-            if (m.role == "user") {
-                val answer = messages.getOrNull(i + 1)?.takeIf { it.role == "assistant" }
-                out.add(
-                    ShareGroup(
-                        id = m.id,
-                        question = m.content,
-                        answer = answer?.let { getReplyText(it.blocks) }.orEmpty(),
-                    ),
-                )
-                i += if (answer != null) 2 else 1
-            } else {
-                i++
-            }
-        }
-        out
-    }
     val shareSelecting = shareController.selecting
+    // 分享选择：组 = 用户问题 + 当前可见回答（branch 取 selectedChildId 的可见链）
+    // key 用标量（updatedAt/size）：messages 实例每 chunk 都是新的，用实例做 key 会让
+    // 这个 O(全对话 join) 的计算在流式期间每 40ms 重跑一遍。
+    val shareGroups = remember(session.id, session.updatedAt, messages.size, shareSelecting) {
+        if (!shareSelecting) {
+            emptyList()
+        } else {
+            val out = ArrayList<ShareGroup>()
+            var i = 0
+            while (i < messages.size) {
+                val m = messages[i]
+                if (m.role == "user") {
+                    val answer = messages.getOrNull(i + 1)?.takeIf { it.role == "assistant" }
+                    out.add(
+                        ShareGroup(
+                            id = m.id,
+                            question = m.content,
+                            answer = answer?.let { getReplyText(it.blocks) }.orEmpty(),
+                        ),
+                    )
+                    i += if (answer != null) 2 else 1
+                } else {
+                    i++
+                }
+            }
+            out
+        }
+    }
     val selectedShareGroups = shareController.selected
     // 会话/消息变化：同步组列表；切换会话时退出选择
     LaunchedEffect(session.id) { shareController.exit() }
@@ -393,15 +378,18 @@ fun ChatScreen(
     val nearBottom by remember(listState) { derivedStateOf { !listState.canScrollForward } }
     // 分享态勾选圈吸顶：长回答滚动、组头（用户消息）滚出屏幕后，左侧贴边常驻该组勾选圈；
     // 滚到下一组（首项变成新的用户消息）自然消失。
-    val stickyShareGroupId by remember(messages, shareSelecting) {
+    // derivedStateOf 只在建一次，messages 经 State 读取（实例每 chunk 都换新，捕获会拿到旧列表）
+    val messagesState = androidx.compose.runtime.rememberUpdatedState(messages)
+    val stickyShareGroupId by remember(session.id, shareSelecting) {
         derivedStateOf {
             if (!shareSelecting) return@derivedStateOf null
+            val currentMessages = messagesState.value
             val info = listState.layoutInfo
             val first = info.visibleItemsInfo.firstOrNull() ?: return@derivedStateOf null
-            val message = messages.getOrNull(first.index) ?: return@derivedStateOf null
+            val message = currentMessages.getOrNull(first.index) ?: return@derivedStateOf null
             if (message.role != "assistant") return@derivedStateOf null
             val groupId = message.parentId ?: return@derivedStateOf null
-            val headerIndex = messages.indexOfFirst { it.id == groupId }
+            val headerIndex = currentMessages.indexOfFirst { it.id == groupId }
             if (headerIndex < 0 || headerIndex >= first.index) return@derivedStateOf null
             // 组头还在屏幕内时不吸顶（用消息自身的勾选圈即可）
             val headerInfo = info.visibleItemsInfo.firstOrNull { it.index == headerIndex }
@@ -444,8 +432,21 @@ fun ChatScreen(
             listState.scrollBy(1_000_000f)
         }
     }
-    LaunchedEffect(session.id) {
-        androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+    // 切换回答版本后回到底部（items 内每个消息复用同一实例，不在每 chunk 重建）
+    val switchVersionToBottom = remember(onSwitchVersion) {
+        { id: String ->
+            val wasAtBottom = !listState.canScrollForward
+            onSwitchVersion(id)
+            if (wasAtBottom) {
+                scrollScope.launch {
+                    repeat(3) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        if (!listState.canScrollForward) return@launch
+                        listState.scrollBy(1_000_000f)
+                    }
+                }
+            }
+        }
     }
     LaunchedEffect(session.id, messages.size) {
         if (!didInitialScroll && focusMessageId == null && messages.isNotEmpty()) {
@@ -471,56 +472,97 @@ fun ChatScreen(
     // 之后的流式规则不变（只跟到最新回答首行进入视口，不一直贴底）。
     val lastUserId = messages.lastOrNull { it.role == "user" }?.id
     var prevLastUserId by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
-    // 回答正文首行窗口 y + 已跟随到的回答 id（输出开始后只跟随一次：首行贴顶）
+    // 正文首行窗口 y + 该锚点所属回答 id（重生成/切分支时旧锚点不能用于新消息）
     var answerTopY by rememberSaveable(session.id) { mutableStateOf(-1f) }
+    var answerAnchorId by remember(session.id) { mutableStateOf<String?>(null) }
     var followedAnswerId by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
-    // 正文是否已出现：只有 false→true 这一跳才触发「首行贴顶」。
-    // 锚点 y 每帧随滚动变化，不能当 effect key —— 否则动画会被反复取消重启，表现为一卡一卡。
-    val answerStarted = answerTopY > 0f
+    // 正文是否已出现：锚点属于「当前最后一条回答」才算。
+    // 只清 followedAnswerId、不清锚点：重置可能发生在正文上报之后，
+    // 若此时把 answerTopY 归 -1，布局稳定后不会再次上报 → 永远不跟随（用户反馈的「重新生成又跟丢」）。
+    // derivedStateOf：answerTopY 在跟随期间每帧都被锚点回调刷新（float 每帧变化），
+    // 直接在组合体读会让整个 ChatScreen 每帧重组；派生为布尔后只在翻转时通知。
+    val answerStarted by remember {
+        androidx.compose.runtime.derivedStateOf {
+            answerAnchorId == messagesState.value.lastOrNull()?.id && answerTopY != -1f
+        }
+    }
     LaunchedEffect(lastUserId) {
         if (lastUserId != null && lastUserId != prevLastUserId && didInitialScroll) {
-            // 新提问：清除手动滚动打断标记并跟随到最底部
+            // 新提问：清除手动滚动打断标记并跟随到最底部。
+            // 必须无动画：animateScrollBy(1_000_000) 在长列表里要滚好几秒，用户会看到「没跟到底」。
             followInterrupted = false
             answerTopY = -1f
+            answerAnchorId = null
             followedAnswerId = null
-            scrollToBottom(animate = true)
+            scrollToBottom(animate = false)
+            keepPinnedUntil = System.currentTimeMillis() + 450
         }
         prevLastUserId = lastUserId
     }
-    // 思考结束、开始输出：一次性把回答正文第一行钉到视口顶部（每次回答只做一次）。
-    // 用确定性的 tween，不用 spring：spring 会回弹/过冲，观感就是「抖一下」。
+    // 新的回答消息（发送 / 重新生成 / 继续生成）：只清「已跟随」标记，
+    // 等它自己的正文上报锚点后再做首行贴顶。
+    LaunchedEffect(lastMessage?.id) {
+        val message = lastMessage ?: return@LaunchedEffect
+        if (message.role != "assistant" || message.id == followedAnswerId) return@LaunchedEffect
+        if (message.status == "streaming") {
+            followedAnswerId = null
+            followInterrupted = false
+        }
+    }
+    // 思考结束、开始输出：把回答正文第一行钉到视口顶部。
+    // 分两段：先快速校正到位；随后整个流式期间低频守护，吸收「思考块折叠 / 窗口限高变化 /
+    // 内容不足一屏时暂时滚不动」造成的首行漂移（内容够长后补齐贴顶）。
+    // 每轮只读一次锚点、滚动一次并等待布局上报新值——逐帧读旧锚点会累积过冲。
+    val streamingNow by androidx.compose.runtime.rememberUpdatedState(state.streaming)
     LaunchedEffect(lastMessage?.id, answerStarted, state.streaming) {
         val id = lastMessage?.id ?: return@LaunchedEffect
         if (!state.streaming || lastMessage.status != "streaming" || followInterrupted) return@LaunchedEffect
         if (!answerStarted || followedAnswerId == id) return@LaunchedEffect
-        // 思考窗口可能还在长到 300dp：正文出现后的 ~400ms 内逐帧回正，
-        // 把「首行顶到视口顶部」吸收掉上方的布局变化，之后才真正钉死。
-        var frames = 0
-        while (frames < 24) {
-            if (followInterrupted) return@LaunchedEffect
-            val delta = answerTopY - rootWindowTop
-            if (kotlin.math.abs(delta) > 1f) listState.scrollBy(delta)
-            if (frames > 6 && kotlin.math.abs(delta) <= 1f) break
-            androidx.compose.runtime.withFrameNanos { }
-            frames++
-        }
         followedAnswerId = id
+        // 前 4 轮 120ms 快速收敛，之后 150ms 低频守护（只在校正时才滚，正文增长不会动视口）。
+        // 校正一律用短动画过渡：离散 scrollBy 在大位移时会呈现「一顿一跳」的阶梯感。
+        // 守护持续到本轮流式结束（原 repeat(124)≈18.6s 硬上限：专家/创作模式长回答后半段
+        // 会停止跟随，用户反馈「只有极速模式会跟」——慢模式动辄 30s~数分钟）。
+        var round = 0
+        while (!followInterrupted && streamingNow) {
+            val delta = answerTopY - rootWindowTop
+            if (kotlin.math.abs(delta) > 1.5f) {
+                if (kotlin.math.abs(delta) <= 4f) {
+                    listState.scrollBy(delta)
+                } else {
+                    listState.animateScrollBy(
+                        delta,
+                        androidx.compose.animation.core.tween(
+                            // 位移越大给得越长，但封顶 180ms，保证不拖慢贴顶
+                            durationMillis = (kotlin.math.abs(delta) / 6f).toInt().coerceIn(90, 180),
+                        ),
+                    )
+                }
+            }
+            kotlinx.coroutines.delay(if (round < 4) 120 else 150)
+            round++
+        }
     }
     // 回答完成 / 思考链自动收起后：只回正「内容收缩把正文拉上去」造成的漂移（负向），
     // 绝不做向下位移（§22.2：官方完成后视口零动作）。用户拖动过则本轮不再跟随。
+    // 只对「本轮实际跟随过的回答」做补偿：切换版本/切换分支时 lastMessage 会换成另一条消息，
+    // 用它的旧锚点补偿会把视口从底部拉到消息中部（用户反馈的「切换回答跳到中部」）。
     LaunchedEffect(lastMessage?.id, lastMessage?.status, state.streaming, state.settings.thinkingAutoCollapse) {
         val message = lastMessage ?: return@LaunchedEffect
         if (state.streaming || followInterrupted) return@LaunchedEffect
         if (message.role != "assistant") return@LaunchedEffect
         if (message.status != "done" && message.status != "stopped") return@LaunchedEffect
         if (!answerStarted) return@LaunchedEffect
+        if (followedAnswerId != message.id) return@LaunchedEffect
         if (state.settings.thinkingAutoCollapse) {
-            // 折叠动画期间逐帧补偿，避免“先被拉上去、再突然跳回”
+            // 折叠本身已由「瞬时收起 + 宿主预补偿」做到零位移（onReasoningAutoCollapse），
+            // 这里只兜底吸收限高窗口/最后一段 Markdown 排版造成的残余漂移。
+            // 阈值放到 2px：避免微米级误差每帧 scrollBy 造成细碎抖动。
             val deadline = System.currentTimeMillis() + 750
             while (System.currentTimeMillis() < deadline) {
                 if (followInterrupted) return@LaunchedEffect
                 val delta = answerTopY - rootWindowTop
-                if (delta < -0.5f) listState.scrollBy(delta)
+                if (delta < -2f) listState.scrollBy(delta)
                 androidx.compose.runtime.withFrameNanos { }
             }
         } else {
@@ -530,7 +572,9 @@ fun ChatScreen(
     }
     val mode = ModeId.from(session.modeId)
     val profile = resolveSessionProfile(session.modeId, session.createModel)
-    val cumulativeCost = remember(session, profile.model) {
+    // key 用标量（updatedAt/模式）：session 实例每 chunk 都是新的，实例做 key 会让
+    // 这两个 O(全部消息) 的统计在流式期间每 40ms 重算一遍
+    val cumulativeCost = remember(session.id, session.updatedAt, profile.model) {
         io.github.citynanflower.deepseekchat.data.UsagePricing.sessionCost(
             session,
             profile.model,
@@ -538,7 +582,14 @@ fun ChatScreen(
     }
     val budget = resolveContextBudget(state.settings.contextBudget, session.modeId)
     // 始终计算：用量抽屉的占用圈不受上下文与记忆开关影响；输入框下方卡片仍由开关控制。
-    val contextUsage = remember(session, state.settings.contextBudget, state.settings.contextManagerEnabled) {
+    // 用户要求：状态卡在思考过程中保持不动，某轮结束后才更新（updatedAt 只在轮末变化）
+    val contextUsage = remember(
+        session.id,
+        session.updatedAt,
+        state.settings.contextBudget,
+        state.settings.contextBudgetCustomK,
+        state.settings.contextManagerEnabled,
+    ) {
         analyzeSessionContext(
             session,
             budget,
@@ -703,7 +754,13 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(15.dp),
 
         ) {
-            items(messages, key = { it.id }) { message ->
+            items(messages, key = { it.id }, contentType = { it.role }) { message ->
+                // 切换回答版本：切换前若停在底部，切换后仍回到底部（新分支高度不同，
+                // 保持首项不动会停在消息中部——用户反馈「切换回答应该还在对话底部」）。
+                // 不做 delay + 多帧补滚（会先看到中部再跳到底，观感是「闪一下」）：
+                // 等新分支完成一帧布局后一次性 scrollBy 到底，被 LazyList 自动夹到 maxValue。
+                // （定义在 items 外、每个 item 复用同一实例，避免流式期间每 chunk 重建）
+                val switchVersionKeepingPosition = remember { switchVersionToBottom }
                 MessageItem(
                     message = message,
                     session = session,
@@ -712,7 +769,7 @@ fun ChatScreen(
                     thinkingAutoCollapse = state.settings.thinkingAutoCollapse,
                     onRegenerate = onRegenerate,
                     onContinue = onContinue,
-                    onSwitchVersion = onSwitchVersion,
+                    onSwitchVersion = switchVersionKeepingPosition,
                     readAloudMessageId = readAloudMessageId,
                     readAloudPlaying = readAloudPlaying,
                     onReadAloud = onReadAloud,
@@ -738,7 +795,7 @@ fun ChatScreen(
                         msg.usage?.let {
                             usageDetail = io.github.citynanflower.deepseekchat.data.UsagePricing.cost(
                                 it,
-                                profile.model,
+                                io.github.citynanflower.deepseekchat.data.UsagePricing.modelFor(msg, profile.model),
                                 msg.createdAt,
                             )
                         }
@@ -747,7 +804,25 @@ fun ChatScreen(
                         if (info != null) reasoningAnchors[message.id] = info else reasoningAnchors.remove(message.id)
                     },
                     onAnswerAnchor = { y ->
-                        if (message.id == messages.lastOrNull()?.id) answerTopY = y ?: -1f
+                        if (message.id == messages.lastOrNull()?.id) {
+                            answerTopY = y ?: -1f
+                            answerAnchorId = message.id
+                        }
+                    },
+                    onReasoningAutoCollapse = { heightPx ->
+                        // 自动折叠会瞬时移除思考内容：先把视口向下预滚同样的距离，
+                        // 折叠布局在同一帧抵消它 → 正文首行在屏幕上零位移。
+                        // 只在「本轮跟随中、首行已贴顶」时补偿，避免用户翻到别处时被拉走。
+                        if (heightPx > 0 &&
+                            message.id == messages.lastOrNull()?.id &&
+                            followedAnswerId == message.id &&
+                            !followInterrupted
+                        ) {
+                            listState.dispatchRawDelta(-heightPx.toFloat())
+                        }
+                    },
+                    onExcerptShared = { text ->
+                        vm.recordShare(session.id, session.title, "excerpt", 1, message.id, text)
                     },
                     collapseReasoningSignal = collapseReasoningSignal,
                     highlighted = message.id == highlightedMessageId,
@@ -768,15 +843,24 @@ fun ChatScreen(
         }
         // 长思考吸顶：仅当某个思考过程处于展开态、折叠条滚出顶部、且屏幕内仍能看到思考内容时常驻。
         // 点击 = 立即收起思考过程，并回到该消息顶部。
-        val stickyEntry = reasoningAnchors.entries
-            .filter {
-                it.value.expanded &&
-                    it.value.headerY < rootWindowTop + 4f &&
-                    it.value.contentBottomY > rootWindowTop + with(density) { 24.dp.toPx() }
+        // 派生为稳定 key：锚点 headerY 每帧被 onGloballyPositioned 刷新，
+        // 在组合体直接 filter 会让整个 ChatScreen 每帧重组；只有吸顶目标切换时才通知。
+        val stickyReasoningId by remember(density) {
+            derivedStateOf {
+                val topPx = rootWindowTop + 4f
+                val bottomPx = rootWindowTop + with(density) { 24.dp.toPx() }
+                reasoningAnchors.entries
+                    .filter {
+                        it.value.expanded &&
+                            it.value.headerY < topPx &&
+                            it.value.contentBottomY > bottomPx
+                    }
+                    .maxByOrNull { it.value.headerY }?.key
             }
-            .maxByOrNull { it.value.headerY }
+        }
+        val stickyEntry = stickyReasoningId?.let { reasoningAnchors[it] }
         if (stickyEntry != null) {
-            val sticky = stickyEntry.value
+            val sticky = stickyEntry
             Row(
                 Modifier
                     .align(Alignment.TopCenter)
@@ -787,7 +871,7 @@ fun ChatScreen(
                         indication = null,
                     ) {
                         collapseReasoningSignal++
-                        val target = messages.indexOfFirst { it.id == stickyEntry.key }
+                        val target = messages.indexOfFirst { it.id == stickyReasoningId }
                             .takeIf { it >= 0 } ?: messages.lastIndex
                         scrollScope.launch {
                             if (target >= 0) listState.animateScrollToItem(target)
@@ -812,7 +896,7 @@ fun ChatScreen(
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     painter = DsIcons.chevronRight,
-                    contentDescription = "收起思考过程",
+                    contentDescription = tr("收起思考过程"),
                     tint = colors.textTertiary,
                     modifier = Modifier.size(14.dp).rotate(90f),
                 )
@@ -874,7 +958,14 @@ fun ChatScreen(
                     .clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
-                    ) { scrollScope.launch { scrollToBottom(true) } },
+                    ) {
+                        io.github.citynanflower.deepseekchat.voice.DsHaptics.perform(
+                            hapticContext,
+                            io.github.citynanflower.deepseekchat.voice.HapticPattern.Tap,
+                            state.settings.haptics,
+                        )
+                        scrollScope.launch { scrollToBottom(true) }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 if (streamingNow) {
@@ -918,7 +1009,7 @@ fun ChatScreen(
                 }
                 Icon(
                     DsIcons.chevronRight,
-                    contentDescription = "回到底部",
+                    contentDescription = tr("回到底部"),
                     tint = if (streamingNow) ringColor else Color(0xFF5B5F66),
                     modifier = Modifier
                         .size(17.dp)

@@ -88,6 +88,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /** 官方抽屉过渡 easing：cubic-bezier(0.42,0,0.58,1)，tween 200ms */
 private val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
@@ -261,7 +262,7 @@ fun DrawerContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (selectedIds.isEmpty()) io.github.citynanflower.deepseekchat.ui.i18n.tr("选择对话") else (if (io.github.citynanflower.deepseekchat.ui.i18n.LocalEnglish.current) "Selected ${selectedIds.size}" else "已选择 ${selectedIds.size} 个对话"),
+                    if (selectedIds.isEmpty()) io.github.citynanflower.deepseekchat.ui.i18n.tr("选择对话") else tr("已选择 %s 个对话").format(selectedIds.size),
                     fontSize = (17 * scale).sp,
                     lineHeight = (26 * scale).sp,
                     fontWeight = FontWeight.Medium,
@@ -284,7 +285,7 @@ fun DrawerContent(
                 ) {
                     Icon(
                         painter = DsIcons.offClose20,
-                        contentDescription = "取消",
+                        contentDescription = tr("取消"),
                         tint = if (isDark) Color(0xFFE5E5E5) else Color(0xFF545557),
                         modifier = Modifier.size(20.dp),
                     )
@@ -327,7 +328,7 @@ fun DrawerContent(
                 ) {
                     Icon(
                         painter = DsIcons.chevronLeft,
-                        contentDescription = "返回",
+                        contentDescription = tr("返回"),
                         tint = colors.textPrimary,
                         modifier = Modifier
                             .size(20.dp)
@@ -392,7 +393,7 @@ fun DrawerContent(
                 if (query.isNotEmpty()) {
                     Icon(
                         painter = DsIcons.close,
-                        contentDescription = "清除",
+                        contentDescription = tr("清除"),
                         tint = colors.textTertiary,
                         modifier = Modifier
                             .size(16.dp)
@@ -488,7 +489,7 @@ fun DrawerContent(
                                 // 多选入口：只有当前吸顶到列表顶部的日期分组显示（勾选期间隐藏）
                                 Icon(
                                     painter = DsIcons.offSelectAll,
-                                    contentDescription = "多选",
+                                    contentDescription = tr("多选"),
                                     // 官方 SelectionEntryIcon tint #A2A4A6（深 #7D7F85）
                                     tint = if (isDark) Color(0xFF7D7F85) else Color(0xFFA2A4A6),
                                     modifier = Modifier
@@ -633,7 +634,7 @@ fun DrawerContent(
                         )
                         Icon(
                             painter = DsIcons.ellipsis,
-                            contentDescription = "更多",
+                            contentDescription = tr("更多"),
                             tint = colors.textTertiary,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1086,7 +1087,7 @@ private fun SessionRow(
             if (selected && !selectionMode) {
                 Icon(
                     painter = DsIcons.ellipsis,
-                    contentDescription = "会话操作",
+                    contentDescription = tr("会话操作"),
                     tint = colors.textTertiary,
                     modifier = Modifier
                         .size(28.dp)
@@ -1121,7 +1122,7 @@ private fun groupSessions(
     sessions: List<LocalSession>,
     english: Boolean = false,
 ): List<Pair<String, List<LocalSession>>> {
-    fun t(zh: String) = io.github.citynanflower.deepseekchat.ui.i18n.trStatic(zh, english)
+    fun tr(zh: String) = io.github.citynanflower.deepseekchat.ui.i18n.trStatic(zh, english)
     if (sessions.isEmpty()) return emptyList()
     val now = Instant.now()
     val zone = ZoneId.systemDefault()
@@ -1129,19 +1130,19 @@ private fun groupSessions(
     val pinned = sessions.filter { it.pinned }
     val rest = sessions.filterNot { it.pinned }
     val groups = LinkedHashMap<String, MutableList<LocalSession>>()
-    if (pinned.isNotEmpty()) groups[t("置顶")] = pinned.toMutableList()
+    if (pinned.isNotEmpty()) groups[tr("置顶")] = pinned.toMutableList()
     rest.forEach { session ->
         val date = Instant.ofEpochMilli(session.updatedAt).atZone(zone).toLocalDate()
         val days = ChronoUnit.DAYS.between(date, today)
         val label = when {
-            days <= 0 -> t("今天")
-            days == 1L -> t("昨天")
-            days <= 7L -> t("7 天内")
-            days <= 30L -> t("30 天内")
+            days <= 0 -> tr("今天")
+            days == 1L -> tr("昨天")
+            days <= 7L -> tr("7 天内")
+            days <= 30L -> tr("30 天内")
             else -> if (english) {
                 java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH).format(date)
             } else {
-                "${date.year}年${date.monthValue}月"
+                tr("%s年%s月").format(date.year, date.monthValue)
             }
         }
         groups.getOrPut(label) { mutableListOf() }.add(session)
