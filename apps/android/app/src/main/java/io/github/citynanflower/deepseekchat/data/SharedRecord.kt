@@ -16,4 +16,6 @@ data class SharedRecord(
     val groups: Int,
     /** 定位用：最后一组问答的用户消息 id（从分享记录跳回对话时滚到这条） */
     val anchorMessageId: String? = null,
+    /** 摘录分享时保存被摘录的原文（用于跳回后定位/高亮；普通分享为 null） */
+    val excerpt: String? = null,
 )
