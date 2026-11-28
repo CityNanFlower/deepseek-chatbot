@@ -71,7 +71,7 @@ fun KeyGatePage(
             // 顶右：帮助图标（官方 Contact us 位）
             Icon(
                 painter = androidx.compose.ui.res.painterResource(
-                    io.github.citynanflower.deepseekchat.R.drawable.ic_help_outline,
+                    io.github.citynanflower.deepseekchat.R.drawable.ic_ds_help_circle_outline16,
                 ),
                 contentDescription = tr("帮助与反馈"),
                 tint = colors.textTertiary,
@@ -143,7 +143,7 @@ fun KeyGatePage(
                         )
                         AgreementLink(tr("《服务协议》"), colors.textSecondary, colors.textTertiary, onAgreementUser)
                         Text(
-                            "和",
+                            tr("和", en = "and"),
                             fontSize = (12 * scale).sp,
                             lineHeight = (18 * scale).sp,
                             color = colors.textTertiary,

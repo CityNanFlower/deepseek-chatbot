@@ -506,156 +506,83 @@ fun DsCenterTip(message: String?, modifier: Modifier = Modifier) {
 }
 
 /**
- * 自动朗读开关图标 —— 官方 2.9.0 同款 Lottie（raw/auto_play_off / auto_play_on）：
- * 切换瞬间播放一次动画并停在末帧（官方 MobileHeader 同款表现）。
+ * 朗读图标（自写，不使用官方 Lottie/矢量）：
+ * - 播放中：MIT 播放图标 + 两圈扩散环（与官方音波形状不同）；
+ * - 静音：播放图标 + 自绘斜线擦入/擦出。
  */
-/**
- * 官方 Lottie 为 LottieLab 导出：描边无颜色（sc/sw 缺失，运行时由官方注入）。
- * 这里加载时把状态色写进每个 stroke，lottie-android 才能渲染出来。
- */
-fun tintedLottieSpec(
-    context: android.content.Context,
-    rawRes: Int,
-    color: Color,
-): com.airbnb.lottie.compose.LottieCompositionSpec? {
-    return try {
-        val raw = context.resources.openRawResource(rawRes).bufferedReader().use { it.readText() }
-        val obj = org.json.JSONObject(raw)
-        // Lottie 标准键: 描边/填充颜色都在 "c"(归一化 RGBA 数组), 描边粗细在 "w"。
-        // 旧版误写 sc/sw 被 lottie-android 忽略 → 动画永远烤死黑色。
-        val rgba = org.json.JSONArray()
-            .put(color.red.toDouble()).put(color.green.toDouble())
-            .put(color.blue.toDouble()).put(1.0)
-        fun paint(): org.json.JSONObject =
-            org.json.JSONObject().put("a", 0).put("k", org.json.JSONArray(rgba.toString()))
-        fun inject(node: Any?) {
-            when (node) {
-                is org.json.JSONObject -> {
-                    when (node.optString("ty")) {
-                        // 无条件覆盖: 官方导出自带黑色, 保留会混色; 填充(喇叭身/原子心)同样注入
-                        // 只注入状态色: 官方静态矢量环厚 == Lottie 原生 w(1.4),
-                        // 覆盖笔宽会破坏 ink 匹配(官方源码 rbc.u 同款只注色)
-                        "st" -> node.put("c", paint())
-                        "fl" -> node.put("c", paint())
-                    }
-                    node.keys().forEach { inject(node.opt(it)) }
-                }
-                is org.json.JSONArray -> for (i in 0 until node.length()) inject(node.opt(i))
-            }
-        }
-        inject(obj)
-        com.airbnb.lottie.compose.LottieCompositionSpec.JsonString(obj.toString())
-    } catch (_: Exception) {
-        null
-    }
-}
-
 @Composable
 fun ReadAloudIcon(
     muted: Boolean,
     modifier: Modifier = Modifier,
     tint: Color? = null,
-    /** 朗读中：两条音波按 2→1→0→1→2 循环波动（官方顶栏播放态） */
+    /** 朗读中：两圈扩散环循环 */
     playing: Boolean = false,
 ) {
-    // Web AutoReadAloudIcon 同款：两枚官方静态矢量(同 24 canvas、喇叭身同几何)交叉淡入淡出。
-    // 不用 Lottie：auto_play 画布 25x24 与静态 24 不匹配会缩放跳变，且"入场播一次"
-    // 会在退出通话/返回页面时从 ON 姿态起播，看起来像"关闭的朗读被打开"。
     val colors = LocalDeepSeekColors.current
     val ink = tint ?: colors.textPrimary
     if (playing && !muted) {
         val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "readAloudWaves")
         val phase by transition.animateFloat(
             initialValue = 0f,
-            targetValue = 5f,
+            targetValue = 1f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
                 animation = androidx.compose.animation.core.tween(
-                    durationMillis = 1000,
+                    durationMillis = 900,
                     easing = androidx.compose.animation.core.LinearEasing,
                 ),
             ),
             label = "readAloudWavePhase",
         )
-        // 2 → 1 → 0 → 1 → 2（每档 200ms）
-        val count = when (phase.toInt().coerceIn(0, 4)) {
-            0 -> 2
-            1 -> 1
-            2 -> 0
-            3 -> 1
-            else -> 2
-        }
-        Box(modifier.size(22.dp)) {
+        Box(modifier.size(22.dp), contentAlignment = Alignment.Center) {
             Icon(
-                painter = DsIcons.playBody,
+                painter = DsIcons.playMedia,
                 contentDescription = null,
                 tint = ink,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.fillMaxSize(0.72f),
             )
-            if (count >= 1) {
-                Icon(
-                    painter = DsIcons.playWaveInner,
-                    contentDescription = null,
-                    tint = ink,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-            if (count >= 2) {
-                Icon(
-                    painter = DsIcons.playWaveOuter,
-                    contentDescription = null,
-                    tint = ink,
-                    modifier = Modifier.matchParentSize(),
-                )
+            Canvas(Modifier.fillMaxSize()) {
+                val maxR = size.minDimension * 0.46f
+                for (i in 0..1) {
+                    val p = ((phase + i * 0.5f) % 1f)
+                    drawCircle(
+                        color = ink.copy(alpha = (1f - p) * 0.45f),
+                        radius = maxR * (0.45f + 0.55f * p),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()),
+                    )
+                }
             }
         }
         return
     }
-    // 用户指定方向：关闭=斜线从左上到右下渐入；开启=从右下到左上淡出。
-    // 用沿 x 轴扫掠的裁剪实现（斜线走向即左上→右下）：关闭 0→1 从左向右擦入，
-    // 开启 1→0 从右向左擦除。官方静音矢量带留空槽，未揭示区仍是完整喇叭。
-    val reveal by animateFloatAsState(
+    val slash by animateFloatAsState(
         targetValue = if (muted) 1f else 0f,
-        animationSpec = tween(320),
-        label = "readAloudReveal",
+        animationSpec = tween(280),
+        label = "readAloudSlash",
     )
-    Box(modifier.size(22.dp)) {
+    Box(modifier.size(22.dp), contentAlignment = Alignment.Center) {
         Icon(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_play_media24),
+            painter = DsIcons.playMedia,
             contentDescription = null,
             tint = ink,
-            modifier = Modifier.matchParentSize().clip(RevealComplement(reveal)),
+            modifier = Modifier.fillMaxSize(0.78f),
         )
-        if (reveal > 0.001f) {
-            Icon(
-                painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_mute_audio24),
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.matchParentSize().clip(RevealRect(reveal)),
-            )
+        Canvas(Modifier.fillMaxSize()) {
+            if (slash > 0.001f) {
+                val start = androidx.compose.ui.geometry.Offset(size.width * 0.18f, size.height * 0.18f)
+                val end = androidx.compose.ui.geometry.Offset(
+                    size.width * (0.18f + 0.64f * slash),
+                    size.height * (0.18f + 0.64f * slash),
+                )
+                drawLine(
+                    color = ink,
+                    start = start,
+                    end = end,
+                    strokeWidth = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
         }
     }
-}
-
-/** 揭示区补集（右侧剩余）：底图只留在未揭示区，静音矢量的留空槽保持真透明。 */
-private class RevealComplement(val progress: Float) : androidx.compose.ui.graphics.Shape {
-    override fun createOutline(
-        size: androidx.compose.ui.geometry.Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density,
-    ): androidx.compose.ui.graphics.Outline = androidx.compose.ui.graphics.Outline.Rectangle(
-        androidx.compose.ui.geometry.Rect(size.width * progress.coerceIn(0f, 1f), 0f, size.width, size.height)
-    )
-}
-
-/** 从左到右的矩形揭示（progress 0..1）；用于朗读斜线沿自身方向的擦入/擦出。 */
-private class RevealRect(val progress: Float) : androidx.compose.ui.graphics.Shape {
-    override fun createOutline(
-        size: androidx.compose.ui.geometry.Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density,
-    ): androidx.compose.ui.graphics.Outline = androidx.compose.ui.graphics.Outline.Rectangle(
-        androidx.compose.ui.geometry.Rect(0f, 0f, size.width * progress.coerceIn(0f, 1f), size.height)
-    )
 }
 
 /** 旧对角半平面（保留给其他裁剪使用）。 */

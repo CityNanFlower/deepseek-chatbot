@@ -558,7 +558,7 @@ fun Composer(
                                 selected = thinking,
                                 onClick = { onThinking(!thinking) },
                                 enabled = !streaming,
-                                lottieRaw = R.raw.think_lottie,
+                                motion = ToggleMotion.Think,
                             )
                         }
                         if (profile.tools.supportsSearch) {
@@ -568,9 +568,7 @@ fun Composer(
                                 selected = search,
                                 onClick = { onSearch(!search) },
                                 enabled = !streaming && !minorMode,
-                                lottieRaw = R.raw.globe_lottie,
-                                // Lottie 外径 15.1dp == 静态矢量 ink 15.1dp：不得再放大（放大会在落定瞬间变大）
-                                staticScale = 1f,
+                                motion = ToggleMotion.Globe,
                             )
                         }
                     }
@@ -703,8 +701,7 @@ private fun ComposerToggle(
     selected: Boolean,
     onClick: () -> Unit,
     enabled: Boolean,
-    lottieRaw: Int? = null,
-    staticScale: Float = 1f,
+    motion: ToggleMotion = ToggleMotion.Think,
 ) {
     val colors = LocalDeepSeekColors.current
     // 点按动效：按压缩放 + 选中瞬间图标弹跳 + 颜色过渡（官方点芯片的图标变化手感）
@@ -750,13 +747,12 @@ private fun ComposerToggle(
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OfficialToggleIcon(
-            lottieRaw = lottieRaw,
+        ToggleIcon(
             painter = icon,
             selected = selected,
             tint = tint,
+            motion = motion,
             modifier = Modifier.size(16.dp),
-            staticScale = staticScale,
         )
         Spacer(Modifier.width(4.dp))
         Text(
@@ -770,82 +766,63 @@ private fun ComposerToggle(
     }
 }
 
+private enum class ToggleMotion { Think, Globe }
+
 /**
- * 官方芯片图标：切换瞬间播放官方 Lottie 转动动画（raw/think、raw/globe…），
- * 播完停在末帧并回退静态图标（官方 ChatInputToggleableToolView 同款 rbc.u(raw, drawable)）。
+ * 芯片图标切换动效（自写，不使用官方 Lottie）：
+ * - Think：选中时逆时针转一圈（与官方方向相反）；
+ * - Globe：选中时沿 Y 轴翻一圈（与官方经线转动不同）。
+ * 入场不播，仅真实切换时播；结束后回到静态图标。
  */
 @Composable
-private fun OfficialToggleIcon(
-    lottieRaw: Int?,
+private fun ToggleIcon(
     painter: Painter,
     selected: Boolean,
     tint: Color,
+    motion: ToggleMotion,
     modifier: Modifier = Modifier,
-    /** 静态矢量相对 Lottie 的墨迹补偿（globe: 13.52 -> 14.8dp = 1.094） */
-    staticScale: Float = 1f,
 ) {
-    val colors = LocalDeepSeekColors.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    // 官方 Lottie 无内建颜色：加载时按状态注入(选中=brand 蓝, 未选=黑)
-    val spec = remember(lottieRaw, selected, colors.brand, colors.textPrimary) {
-        val hexColor = if (selected) colors.brand else colors.textPrimary
-        lottieRaw?.let {
-            tintedLottieSpec(context, it, hexColor)
-        }
-    }
-    var playKey by remember { mutableIntStateOf(0) }
+    val spin = remember { Animatable(0f) }
+    val flip = remember { Animatable(0f) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(selected) {
-        // 入场不播（否则返回页面/退出通话会自转一圈），仅真实切换时播
-        if (first) first = false else if (lottieRaw != null) playKey++
-    }
-    // 官方 rbc.u(raw, drawable) 同款: 转场播放期间只显 Lottie, 播完/未播只显静态图标。
-    // 旧版常驻叠加 → Lottie 烤死黑覆盖静态状态色(选中芯片图标发黑)。
-    // globe: Lottie 描边居中 → 动画 ink = 形状 13.7 + 笔宽 1.1 = 14.8dp, 静态矢量 ink 13.52dp;
-    // 静态放大到 17.5dp 框(ink 14.8)与动画帧统一大小(用户: 静止有点小, 按放大的那个统一)
-    Box(modifier) {
-        if (spec != null && playKey > 0) {
-            // key(playKey): 每次切换重建动画状态, 保证 Lottie 每次都重播(否则同 composition 只播一次)
-            androidx.compose.runtime.key(playKey) {
-                val compositionState = com.airbnb.lottie.compose.rememberLottieComposition(spec)
-                val composition = compositionState.value
-                val progress = com.airbnb.lottie.compose.animateLottieCompositionAsState(
-                    composition, iterations = 1,
-                ).value
-                if (composition != null && progress < 1f) {
-                    com.airbnb.lottie.compose.LottieAnimation(
-                        composition = composition,
-                        progress = { progress },
-                        modifier = Modifier.matchParentSize(),
-                    )
-                } else {
-                    Icon(
-                        painter = painter,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .graphicsLayer {
-                                scaleX = staticScale
-                                scaleY = staticScale
-                            },
-                        tint = tint,
-                    )
-                }
+        if (first) {
+            first = false
+            return@LaunchedEffect
+        }
+        when (motion) {
+            ToggleMotion.Think -> {
+                spin.snapTo(0f)
+                spin.animateTo(
+                    targetValue = -360f, // 逆时针（官方为顺时针）
+                    animationSpec = tween(
+                        durationMillis = 420,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                    ),
+                )
             }
-        } else {
-            Icon(
-                painter = painter,
-                contentDescription = null,
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        scaleX = staticScale
-                        scaleY = staticScale
-                    },
-                tint = tint,
-            )
+            ToggleMotion.Globe -> {
+                flip.snapTo(0f)
+                flip.animateTo(
+                    targetValue = 360f,
+                    animationSpec = tween(
+                        durationMillis = 520,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                    ),
+                )
+            }
         }
     }
+    Icon(
+        painter = painter,
+        contentDescription = null,
+        modifier = modifier.graphicsLayer {
+            rotationZ = spin.value
+            rotationY = flip.value
+            cameraDistance = 12f * density
+        },
+        tint = tint,
+    )
 }
 
 @Composable
