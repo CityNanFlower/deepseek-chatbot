@@ -1,0 +1,13 @@
+[extend]
+useDefault = true
+
+# 测试夹具/文档里的示例值不是真实凭据；构建产物与依赖目录不扫描。
+[allowlist]
+description = "Project allowlist"
+paths = [
+  '''contracts/fixtures/.*''',
+  '''docs/.*''',
+  '''apps/web/node_modules/.*''',
+  '''apps/android/app/build/.*''',
+  '''apps/android/build/.*''',
+]

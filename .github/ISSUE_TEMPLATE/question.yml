@@ -1,0 +1,24 @@
+name: 使用问题
+description: 询问使用方法、配置或兼容性
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: 问题
+      description: 请勿粘贴 API Key 或完整会话内容
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 环境与已尝试的操作
+      placeholder: "平台/版本/设备；已经试过……"
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已阅读 README 与帮助页，未找到答案
+          required: true

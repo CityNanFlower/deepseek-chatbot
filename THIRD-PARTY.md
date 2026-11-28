@@ -14,8 +14,8 @@
 
 ## 官方客户端资产（不在本项目 MIT 授权范围）
 
-- 仓库中仍存在少量从 DeepSeek 官方 Android 客户端提取的动画/着色器/矢量/位图资源（用于复刻官方手感）。**这些资产版权归 DeepSeek 或原权利人所有，不随本项目的 MIT 许可证授权**，公开仓库或分发 Release 前必须按 [资产来源与开源合规清单](docs/asset-provenance.md) 完成 clean-room 替换或删除。
-- 当前高风险项：6 个 Lottie（其中 4 个已无引用）、`HoldOverlay` 的录音遮罩 AGSL、`ic_off_*` 官方矢量、`ic_list_pen_regular.png`、官方协议全文。
+- 本轮已清理官方 APK 提取的动画/着色器/专用矢量/位图：6 个 Lottie 全部删除，录音遮罩 AGSL 删除并改走自写 CPU 路径，`ic_off_*`/`ic_list_pen_regular`/字体大小等专用资源已替换或删除（共 56 个文件）。详见 [资产来源与开源合规清单](docs/asset-provenance.md)。
+- 仍保留：官方公开协议文本（设置页离线全文，附官方链接）、13 个通用几何图标（删除/图钉/相机等简单形状）、鲸鱼品牌图形。**这些内容不在本项目 MIT 授权范围内**，版权/商标归原权利人；公开仓库时保留本说明与免责声明。
 - 「deepseek」名称与鲸鱼图形是 DeepSeek 品牌标识；本项目使用 MIT **不包含商标授权**。本项目为非官方客户端，应用名以「ChatBot for DeepSeek」作描述性使用。
 
 ## API
