@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -813,8 +814,8 @@ private fun ThinkGlyph(
         ring1.snapTo(0f)
         ring2.snapTo(0f)
         // 与官方相反：先 ring2（逆时针），再 ring1（顺时针）；转满一圈回原位，全程大小不变
-        ring2.animateTo(-360f, tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        ring1.animateTo(360f, tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        ring2.animateTo(-360f, tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        ring1.animateTo(360f, tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         animating = false
     }
     if (!animating) {
@@ -824,16 +825,16 @@ private fun ThinkGlyph(
     Canvas(modifier) {
         val c = center
         val stroke = 1.4.dp.toPx()
-        // 与 MIT 图标同尺寸的椭圆环（不是整体的点/线缩放），保证动画期间外框大小不变
-        val ovalW = size.width * 0.90f
-        val ovalH = size.height * 0.34f
+        // 与 MIT 图标同外框的椭圆；用 210° 的开口月牙（不是近乎闭合的整圈），更接近原动画的环扫
+        val ovalW = size.width * 0.96f
+        val ovalH = size.height * 0.31f
         val topLeft = Offset(c.x - ovalW / 2f, c.y - ovalH / 2f)
         val ovalSize = Size(ovalW, ovalH)
         rotate(45f + ring1.value, c) {
             drawArc(
                 color = tint,
                 startAngle = 0f,
-                sweepAngle = 300f,
+                sweepAngle = 210f,
                 useCenter = false,
                 topLeft = topLeft,
                 size = ovalSize,
@@ -844,7 +845,7 @@ private fun ThinkGlyph(
             drawArc(
                 color = tint,
                 startAngle = 0f,
-                sweepAngle = 300f,
+                sweepAngle = 210f,
                 useCenter = false,
                 topLeft = topLeft,
                 size = ovalSize,
@@ -900,17 +901,22 @@ private fun GlobeGlyph(
             strokeWidth = stroke,
             cap = cap,
         )
-        val maxW = radius * 1.94f
-        val meridianH = radius * 1.96f
-        val offsets = listOf(0f, (kotlin.math.PI / 3).toFloat(), (2 * kotlin.math.PI / 3).toFloat())
+        // 三条经线 = 从北极到南极的纵向曲线，横向鼓度随相位变化 → 像线框地球自转
+        val top = c.y - radius
+        val bottom = c.y + radius
+        val h = bottom - top
+        val maxW = radius * 0.95f
+        val offsets = listOf(0f, (kotlin.math.PI / 2).toFloat(), kotlin.math.PI.toFloat())
         for (off in offsets) {
-            val w = (maxW * kotlin.math.abs(kotlin.math.cos(phase.value + off)))
-                .coerceAtLeast(radius * 0.10f)
-            drawOval(
+            val w = maxW * kotlin.math.cos(phase.value + off)
+            val meridian = Path().apply {
+                moveTo(c.x, top)
+                cubicTo(c.x + w, top + h * 0.30f, c.x + w, top + h * 0.70f, c.x, bottom)
+            }
+            drawPath(
+                path = meridian,
                 color = tint,
-                topLeft = Offset(c.x - w / 2f, c.y - meridianH / 2f),
-                size = Size(w, meridianH),
-                style = Stroke(width = stroke),
+                style = Stroke(width = stroke, cap = cap),
             )
         }
     }
