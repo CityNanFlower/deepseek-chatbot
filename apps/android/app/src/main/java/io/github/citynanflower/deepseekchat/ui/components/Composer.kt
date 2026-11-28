@@ -789,8 +789,7 @@ private fun ToggleIcon(
 ) {
     when (motion) {
         ToggleMotion.Think -> ThinkGlyph(painter, selected, tint, modifier)
-        // 搜索芯片：退回静态 MIT 图标，不做整体翻转/旋转
-        ToggleMotion.Globe -> Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
+        ToggleMotion.Globe -> GlobeGlyph(painter, selected, tint, modifier)
     }
 }
 
@@ -813,9 +812,9 @@ private fun ThinkGlyph(
         animating = true
         ring1.snapTo(0f)
         ring2.snapTo(0f)
-        // 与官方相反：先 ring2（逆时针），再 ring1（顺时针）；全程大小不变
-        ring2.animateTo(-180f, tween(210, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        ring1.animateTo(180f, tween(210, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        // 与官方相反：先 ring2（逆时针），再 ring1（顺时针）；转满一圈回原位，全程大小不变
+        ring2.animateTo(-360f, tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        ring1.animateTo(360f, tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         animating = false
     }
     if (!animating) {
@@ -824,18 +823,96 @@ private fun ThinkGlyph(
     }
     Canvas(modifier) {
         val c = center
-        val stroke = 1.3.dp.toPx()
-        val ovalW = size.width * 0.80f
-        val ovalH = size.height * 0.30f
+        val stroke = 1.4.dp.toPx()
+        // 与 MIT 图标同尺寸的椭圆环（不是整体的点/线缩放），保证动画期间外框大小不变
+        val ovalW = size.width * 0.90f
+        val ovalH = size.height * 0.34f
         val topLeft = Offset(c.x - ovalW / 2f, c.y - ovalH / 2f)
         val ovalSize = Size(ovalW, ovalH)
         rotate(45f + ring1.value, c) {
-            drawOval(color = tint, topLeft = topLeft, size = ovalSize, style = Stroke(width = stroke))
+            drawArc(
+                color = tint,
+                startAngle = 0f,
+                sweepAngle = 300f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = ovalSize,
+                style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+            )
         }
         rotate(-45f + ring2.value, c) {
-            drawOval(color = tint, topLeft = topLeft, size = ovalSize, style = Stroke(width = stroke))
+            drawArc(
+                color = tint,
+                startAngle = 0f,
+                sweepAngle = 300f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = ovalSize,
+                style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+            )
         }
         drawCircle(color = tint, radius = 1.23.dp.toPx(), center = c)
+    }
+}
+
+@Composable
+private fun GlobeGlyph(
+    painter: Painter,
+    selected: Boolean,
+    tint: Color,
+    modifier: Modifier,
+) {
+    val phase = remember { Animatable(0f) }
+    var animating by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(selected) {
+        if (first) {
+            first = false
+            return@LaunchedEffect
+        }
+        animating = true
+        phase.snapTo(0f)
+        // 经线转一圈再转回来（0→2π→0），外圆/赤道固定
+        phase.animateTo(
+            (2 * kotlin.math.PI).toFloat(),
+            tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        )
+        phase.animateTo(
+            0f,
+            tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        )
+        animating = false
+    }
+    if (!animating) {
+        Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
+        return
+    }
+    Canvas(modifier) {
+        val c = center
+        val radius = size.minDimension * 0.44f
+        val stroke = 1.3.dp.toPx()
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        drawCircle(color = tint, radius = radius, center = c, style = Stroke(width = stroke))
+        drawLine(
+            color = tint,
+            start = Offset(c.x - radius, c.y),
+            end = Offset(c.x + radius, c.y),
+            strokeWidth = stroke,
+            cap = cap,
+        )
+        val maxW = radius * 1.94f
+        val meridianH = radius * 1.96f
+        val offsets = listOf(0f, (kotlin.math.PI / 3).toFloat(), (2 * kotlin.math.PI / 3).toFloat())
+        for (off in offsets) {
+            val w = (maxW * kotlin.math.abs(kotlin.math.cos(phase.value + off)))
+                .coerceAtLeast(radius * 0.10f)
+            drawOval(
+                color = tint,
+                topLeft = Offset(c.x - w / 2f, c.y - meridianH / 2f),
+                size = Size(w, meridianH),
+                style = Stroke(width = stroke),
+            )
+        }
     }
 }
 

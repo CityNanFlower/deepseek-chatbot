@@ -34,6 +34,10 @@ object DsIcons {
     val likeFill: Painter @Composable get() = painterResource(R.drawable.ic_ds_like_fill16)
     val dislikeFill: Painter @Composable get() = painterResource(R.drawable.ic_ds_dislike_fill16)
     val playMedia: Painter @Composable get() = painterResource(R.drawable.ic_ds_play_media_outline16)
+    /** MIT 喇叭拆分：主体 / 内波 / 外波（来自 IconPlayMediaOutline16 的三段 path） */
+    val speakerBody: Painter @Composable get() = painterResource(R.drawable.ic_ds_speaker_body16)
+    val speakerWaveInner: Painter @Composable get() = painterResource(R.drawable.ic_ds_speaker_wave_inner16)
+    val speakerWaveOuter: Painter @Composable get() = painterResource(R.drawable.ic_ds_speaker_wave_outer16)
     val rightUp: Painter @Composable get() = painterResource(R.drawable.ic_ds_right_up_outline14)
     /** 协议页「在浏览器中打开」：方框 + 右上箭头（官方同款） */
     val openInNew: Painter @Composable get() = painterResource(R.drawable.ic_ds_open_in_new_outline16)

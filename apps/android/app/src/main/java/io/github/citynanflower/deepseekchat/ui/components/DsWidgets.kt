@@ -508,9 +508,10 @@ fun DsCenterTip(message: String?, modifier: Modifier = Modifier) {
 }
 
 /**
- * 朗读图标（自写，不使用官方 Lottie/矢量）：
- * - 播放中：喇叭 + 两道音波按 2→1→0→1→2 依次出现（与之前手感一致，形状全部自绘）；
- * - 静音：喇叭 + 自绘斜线擦入/擦出。
+ * 朗读图标（MIT 喇叭 + 自写音波节奏）：
+ * - 播放中：MIT 喇叭主体 + 内/外两道 MIT 音波按 2→1→0→1→2 依次出现；
+ * - 静音：喇叭主体 + 自绘斜线擦入/擦出。
+ * 三段 path 均来自 MIT `IconPlayMediaOutline16`，不使用官方 APK 资源。
  */
 @Composable
 fun ReadAloudIcon(
@@ -555,43 +556,35 @@ fun ReadAloudIcon(
         animationSpec = tween(280),
         label = "readAloudSlash",
     )
-    Canvas(modifier.size(iconSize)) {
-        val w = size.width
-        val h = size.height
-        // 喇叭主体：矩形音箱 + 右侧锥形（尽量填满 22dp 光学框，与顶栏其他图标同量级）
-        val body = Path().apply {
-            moveTo(w * 0.06f, h * 0.38f)
-            lineTo(w * 0.24f, h * 0.38f)
-            lineTo(w * 0.44f, h * 0.22f)
-            lineTo(w * 0.44f, h * 0.78f)
-            lineTo(w * 0.24f, h * 0.62f)
-            lineTo(w * 0.06f, h * 0.62f)
-            close()
-        }
-        drawPath(body, ink)
-        // 两道音波：以喇叭口为圆心向右展开
-        val cx = w * 0.44f
-        val cy = h * 0.5f
-        for (i in 0 until count) {
-            val r = w * (0.24f + 0.16f * i)
-            drawArc(
-                color = ink,
-                startAngle = -55f,
-                sweepAngle = 110f,
-                useCenter = false,
-                topLeft = Offset(cx - r, cy - r),
-                size = Size(2 * r, 2 * r),
-                style = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round),
-            )
-        }
-        if (muted && slash > 0.001f) {
-            drawLine(
-                color = ink,
-                start = Offset(w * 0.06f, h * 0.12f),
-                end = Offset(w * (0.06f + 0.86f * slash), h * (0.12f + 0.76f * slash)),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
+    Box(modifier.size(iconSize), contentAlignment = Alignment.Center) {
+        when {
+            playing && !muted -> {
+                Icon(DsIcons.speakerBody, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+                if (count >= 1) {
+                    Icon(DsIcons.speakerWaveInner, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+                }
+                if (count >= 2) {
+                    Icon(DsIcons.speakerWaveOuter, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+                }
+            }
+            muted -> {
+                Icon(DsIcons.speakerBody, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
+                Canvas(Modifier.fillMaxSize()) {
+                    if (slash > 0.001f) {
+                        drawLine(
+                            color = ink,
+                            start = Offset(size.width * 0.10f, size.height * 0.12f),
+                            end = Offset(
+                                size.width * (0.10f + 0.80f * slash),
+                                size.height * (0.12f + 0.76f * slash),
+                            ),
+                            strokeWidth = 1.6.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+            }
+            else -> Icon(DsIcons.playMedia, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
         }
     }
 }
