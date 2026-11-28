@@ -47,6 +47,7 @@ fun customLimits(kTokens: Int): ContextLimits {
         compressHint = (soft * 3) / 4,
         dialogueBudget = soft / 2,
         outputReserve = 8_000,
+        attachmentsBudget = 16_000,
         hardLimit = 1_048_576,
     )
 }
@@ -68,14 +69,16 @@ data class ContextLimits(
     val compressHint: Int,
     val dialogueBudget: Int,
     val outputReserve: Int,
+    /** 附件（图片/文档）单独预算：不挤占对话文本预算，图片轮次不被文本轮次挤掉 */
+    val attachmentsBudget: Int,
     val hardLimit: Int,
 )
 
 fun limitsFor(id: ContextBudgetId): ContextLimits = when (id) {
-    ContextBudgetId.Conservative -> ContextLimits(32_000, 24_000, 12_000, 8_000, 1_048_576)
-    ContextBudgetId.Daily -> ContextLimits(64_000, 48_000, 24_000, 8_000, 1_048_576)
-    ContextBudgetId.Large -> ContextLimits(128_000, 96_000, 64_000, 8_000, 1_048_576)
-    ContextBudgetId.ExtraLarge -> ContextLimits(256_000, 192_000, 128_000, 8_000, 1_048_576)
+    ContextBudgetId.Conservative -> ContextLimits(32_000, 24_000, 12_000, 8_000, 16_000, 1_048_576)
+    ContextBudgetId.Daily -> ContextLimits(64_000, 48_000, 24_000, 8_000, 16_000, 1_048_576)
+    ContextBudgetId.Large -> ContextLimits(128_000, 96_000, 64_000, 8_000, 32_000, 1_048_576)
+    ContextBudgetId.ExtraLarge -> ContextLimits(256_000, 192_000, 128_000, 8_000, 32_000, 1_048_576)
 }
 
 const val IMAGE_TOKEN_ESTIMATE = 1024
@@ -98,22 +101,32 @@ fun estimateTextTokens(text: String): Int {
     return kotlin.math.ceil(cjk * 0.6 + other * 0.3).toInt()
 }
 
-fun estimateMessageTokens(message: LocalMessage, includeImages: Boolean = true): Int {
-    if (message.role == "user") {
-        var total = MESSAGE_OVERHEAD + estimateTextTokens(message.content)
-        message.files.forEach { file ->
-            total += if (file.isImage) {
-                if (includeImages) IMAGE_TOKEN_ESTIMATE else 0
-            } else {
-                maxOf(64, minOf(32_000, kotlin.math.ceil(file.size / 4.0).toInt()))
-            }
+/** 用户消息正文（含 latest_reminder 与消息头开销） */
+fun estimateUserTextTokens(message: LocalMessage): Int =
+    MESSAGE_OVERHEAD + estimateTextTokens(message.content) +
+        (message.latestReminder?.let { estimateTextTokens(it) + REMINDER_OVERHEAD } ?: 0)
+
+/** 附件：图片按视觉 token 估，文档按解析文本长度粗略估 */
+fun estimateAttachmentTokens(message: LocalMessage, includeImages: Boolean = true): Int =
+    message.files.sumOf { file ->
+        if (file.isImage) {
+            if (includeImages) IMAGE_TOKEN_ESTIMATE else 0
+        } else {
+            maxOf(64, minOf(32_000, kotlin.math.ceil(file.size / 4.0).toInt()))
         }
-        return total
     }
-    var total = MESSAGE_OVERHEAD
+
+/** 助手消息正文（历史 thinking 不随请求回传，故不计） */
+fun estimateAssistantTextTokens(message: LocalMessage): Int =
+    MESSAGE_OVERHEAD + message.blocks
+        .filter { it.str("type") == "text" }
+        .sumOf { estimateTextTokens(it.str("text").orEmpty()) }
+
+/** 工具调用与工具结果（搜索/读网页，回传时重新计入 input） */
+fun estimateToolResultTokens(message: LocalMessage): Int {
+    var total = 0
     message.blocks.forEach { block ->
         when (block.str("type")) {
-            "text" -> total += estimateTextTokens(block.str("text").orEmpty())
             "server_tool_use" -> total += estimateTextTokens(block["input"].toString()) + 8
             "web_search_tool_result" -> {
                 (block["content"] as? JsonArray).orEmpty().forEach { item ->
@@ -130,8 +143,26 @@ fun estimateMessageTokens(message: LocalMessage, includeImages: Boolean = true):
             }
         }
     }
-    message.latestReminder?.let { total += estimateTextTokens(it) + REMINDER_OVERHEAD }
     return total
+}
+
+fun estimateMessageTokens(message: LocalMessage, includeImages: Boolean = true): Int {
+    if (message.role == "user") {
+        return estimateUserTextTokens(message) + estimateAttachmentTokens(message, includeImages)
+    }
+    return estimateAssistantTextTokens(message) +
+        estimateToolResultTokens(message) +
+        (message.latestReminder?.let { estimateTextTokens(it) + REMINDER_OVERHEAD } ?: 0)
+}
+
+/** 轮次 token 拆分：第一项 = 文本/工具结果（对话预算管），第二项 = 附件（附件预算管）。 */
+fun estimateRoundSplitTokens(round: ContextRound, includeImages: Boolean): Pair<Int, Int> {
+    val userText = estimateUserTextTokens(round.user)
+    val attachments = if (includeImages) estimateAttachmentTokens(round.user) else 0
+    val reply = estimateAssistantTextTokens(round.reply) +
+        estimateToolResultTokens(round.reply) +
+        (round.reply.latestReminder?.let { estimateTextTokens(it) + REMINDER_OVERHEAD } ?: 0)
+    return (userText + reply) to attachments
 }
 
 data class ContextPlan(
@@ -144,6 +175,41 @@ data class ContextPlan(
     val atTokenLimit: Boolean,
 )
 
+/**
+ * 上下文构成拆分（对齐 DSH「当前上下文」分类，按本产品实际发送内容归类）：
+ * 系统提示词 / 长期记忆 / 工具定义 / 用户消息 / 附件 / 助手消息 / 工具结果 / 输出预留。
+ * 有服务端 usage 时按估算比例缩放到实测总量（总数准、分类比例来自估算）。
+ */
+data class ContextBreakdown(
+    val systemPrompt: Int,
+    val memory: Int,
+    val tools: Int,
+    val userMessages: Int,
+    val attachments: Int,
+    val assistantMessages: Int,
+    val toolResults: Int,
+    val outputReserve: Int,
+) {
+    val contentTotal: Int
+        get() = systemPrompt + memory + tools + userMessages + attachments + assistantMessages + toolResults
+
+    /** 按比例缩放内容项（输出预留是固定额度，不参与缩放）。 */
+    fun scaled(factor: Double): ContextBreakdown {
+        if (factor <= 0 || factor == 1.0) return this
+        fun s(v: Int): Int = kotlin.math.round(v * factor).toInt()
+        return ContextBreakdown(
+            systemPrompt = s(systemPrompt),
+            memory = s(memory),
+            tools = s(tools),
+            userMessages = s(userMessages),
+            attachments = s(attachments),
+            assistantMessages = s(assistantMessages),
+            toolResults = s(toolResults),
+            outputReserve = outputReserve,
+        )
+    }
+}
+
 fun estimateRoundTokens(round: ContextRound, includeImages: Boolean): Int =
     estimateMessageTokens(round.user, includeImages) + estimateMessageTokens(round.reply, includeImages)
 
@@ -151,19 +217,26 @@ fun selectContextRounds(
     rounds: List<ContextRound>,
     dialogueBudget: Int,
     includeImages: Boolean,
+    attachmentsBudget: Int = Int.MAX_VALUE,
 ): ContextPlan {
     val selected = ArrayList<ContextRound>()
     var included = 0
+    var includedAttachments = 0
     var atTokenLimit = false
     for (index in rounds.indices.reversed()) {
         val round = rounds[index]
-        val cost = estimateRoundTokens(round, includeImages)
-        if (selected.isNotEmpty() && included + cost > dialogueBudget) {
+        val (textCost, attachmentCost) = estimateRoundSplitTokens(round, includeImages)
+        // 双预算：文本/工具结果吃对话预算，图片/文档吃附件预算——
+        // 图片不再挤占对话轮次（此前带图+联网会话 3-4 轮就裁到只剩最近几轮）
+        val textFull = selected.isNotEmpty() && included + textCost > dialogueBudget
+        val attachmentsFull = selected.isNotEmpty() && includedAttachments + attachmentCost > attachmentsBudget
+        if (textFull || attachmentsFull) {
             atTokenLimit = true
             break
         }
         selected.add(round)
-        included += cost
+        included += textCost
+        includedAttachments += attachmentCost
     }
     selected.reverse()
     return ContextPlan(
@@ -171,7 +244,7 @@ fun selectContextRounds(
         totalRounds = rounds.size,
         includedRounds = selected.size,
         droppedRounds = rounds.size - selected.size,
-        includedTokens = included,
+        includedTokens = included + includedAttachments,
         totalTokens = rounds.sumOf { estimateRoundTokens(it, includeImages) },
         atTokenLimit = atTokenLimit,
     )
@@ -206,8 +279,10 @@ data class ContextUsage(
     val measured: Boolean,
     /** 当前分支所有回答的累计 token（不含预估，只统计服务端返回的 usage） */
     val cumulativeUsage: LocalUsage,
-    /** 当前分支已完成回答的平均输出速度（含首字等待/思考/工具调用），未完成的不计 */
+    /** 当前分支已完成回答的平均输出速度（首个输出增量→流结束的纯生成耗时，扣除工具往返等待），未完成的不计 */
     val averageTokensPerSecond: Int?,
+    /** 上下文构成分类（UI 彩条 + 图例） */
+    val breakdown: ContextBreakdown,
 )
 
 fun analyzeSessionContext(
@@ -235,6 +310,7 @@ fun analyzeSessionContext(
             rounds = rounds,
             dialogueBudget = dialogueBudgetFor(systemTokens, limits),
             includeImages = includeImages,
+            attachmentsBudget = limits.attachmentsBudget,
         )
     } else {
         ContextPlan(
@@ -253,23 +329,36 @@ fun analyzeSessionContext(
     val outputReserve = limits.outputReserve
     // usage 优先（§24.9）：上一轮服务端实测总输入 + 其后新增消息的估算（未发送部分）。
     // 首条消息 / 导入会话 / 管理器关闭时才退回全量估算。
-    val lastUsageIndex = visible.indexOfLast { it.role == "assistant" && it.usage != null }
+    // 锚点只信 done 轮：stopped 轮（打断）的 usage 是服务端取消时返回的残缺值
+    // （真机实测 1.7K vs 当轮真实 20K+），信它会让占用骤降到 1%
+    val lastUsageIndex = visible.indexOfLast { it.role == "assistant" && it.usage != null && it.status == "done" }
     val lastUsage = visible.getOrNull(lastUsageIndex)?.usage
     val measuredInput = lastUsage?.let {
         it.inputTokens + it.cacheCreationInputTokens + it.cacheReadInputTokens
     }
+    // usage 优先（§24.9）：最后一条「有服务端 usage」的回答，其 input 只覆盖到它的提问为止；
+    // 它自己的输出（正文 + 工具结果）会作为历史回传给下一次请求，必须一起计入当前上下文。
+    // 之前漏了这一段：切到「新回答 / 被打断的回答」时，会少算上一条长回答的整段正文，
+    // 表现为占比突然掉到很小（用户反馈：a 组回答很长，切到 b 分支却只占 1%）。
     val pendingTokens = if (lastUsageIndex >= 0) {
-        visible.drop(lastUsageIndex + 1).sumOf { estimateMessageTokens(it, includeImages) }
+        val anchored = visible[lastUsageIndex]
+        estimateMessageTokens(anchored, includeImages) +
+            visible.drop(lastUsageIndex + 1).sumOf { estimateMessageTokens(it, includeImages) }
     } else {
         0
     }
-    val measured = contextManagerEnabled && measuredInput != null
+    // 服务端实测只有在「这一轮与当前分支的发送集合一致」时才有意义：
+    // 一旦预算裁剪把旧轮次排除，measuredInput（上一轮实际输入）就包含不再发送的内容，
+    // 继续用它会把占比算大；此时退回纯本地估算（与 plan 的轮次严格一致）。
+    val measured = contextManagerEnabled && measuredInput != null && plan.droppedRounds == 0
     val contentTokens = if (measured) {
         measuredInput!! + pendingTokens
     } else {
         systemTokens + toolTokens + plan.includedTokens
     }
     val estimatedTotal = contentTokens + outputReserve
+    // 累计消耗只统计对话服务端往返（用户拍板）：压缩/解析/TTS/ASR 等
+    // 归入未来的「成本/用量管理」工具（memorySummaryUsage 字段保留数据，不计入累计）
     val cumulativeUsage = visible.fold(LocalUsage()) { acc, message ->
         val u = message.usage ?: return@fold acc
         LocalUsage(
@@ -281,6 +370,8 @@ fun analyzeSessionContext(
         )
     }
     // 只统计已结束的回答：流式中不更新，数字在每轮结束后才变化。
+    // 分母用纯生成耗时（首个输出增量→流结束，扣除服务端工具往返等待）；
+    // 旧消息没有 netGenMillis 时回退整轮墙钟（含首字等待/思考/工具等待）。
     var timedOutput = 0
     var timedMillis = 0L
     visible.forEach { message ->
@@ -289,13 +380,30 @@ fun analyzeSessionContext(
         val started = message.startedAt ?: return@forEach
         val finished = message.finishedAt ?: return@forEach
         if (finished <= started) return@forEach
+        val netGen = message.netGenMillis?.takeIf { it > 0 } ?: (finished - started)
         timedOutput += usage.outputTokens
-        timedMillis += finished - started
+        timedMillis += netGen
     }
     val averageTokensPerSecond = if (timedMillis > 0) {
         (timedOutput * 1000.0 / timedMillis).roundToInt()
     } else {
         null
+    }
+    val rawBreakdown = ContextBreakdown(
+        systemPrompt = (systemTokens - memoryTokens).coerceAtLeast(0),
+        memory = memoryTokens,
+        tools = toolTokens,
+        userMessages = plan.rounds.sumOf { estimateUserTextTokens(it.user) },
+        attachments = plan.rounds.sumOf { estimateAttachmentTokens(it.user, includeImages) },
+        assistantMessages = plan.rounds.sumOf { estimateAssistantTextTokens(it.reply) },
+        toolResults = plan.rounds.sumOf { estimateToolResultTokens(it.reply) },
+        outputReserve = outputReserve,
+    )
+    // 有服务端 usage 时：总数以实测为准，分类按估算比例缩放到总数（图例相加 ≈ 已用）
+    val breakdown = if (measured && rawBreakdown.contentTotal > 0) {
+        rawBreakdown.scaled(contentTokens.toDouble() / rawBreakdown.contentTotal)
+    } else {
+        rawBreakdown
     }
     return ContextUsage(
         budgetId = budgetId,
@@ -317,6 +425,7 @@ fun analyzeSessionContext(
         measured = measured,
         cumulativeUsage = cumulativeUsage,
         averageTokensPerSecond = averageTokensPerSecond,
+        breakdown = breakdown,
     )
 }
 
@@ -339,7 +448,7 @@ fun memoryCooldownState(session: LocalSession, now: Long = System.currentTimeMil
     val rounds = getContextRounds(session.visibleMessages()).size
     return MemoryCooldownState(
         remainingMs = (at + MEMORY_COOLDOWN_MS - now).coerceAtLeast(0),
-        remainingRounds = (session.memoryUpdatedRounds + MEMORY_ROUND_GAP - rounds).coerceAtLeast(0),
+        remainingRounds = ((session.memoryUpdatedRounds ?: 0) + MEMORY_ROUND_GAP - rounds).coerceAtLeast(0),
     )
 }
 
@@ -347,18 +456,40 @@ fun memoryCooldownState(session: LocalSession, now: Long = System.currentTimeMil
 // 摘要（prompt 与 transcript 构造；请求由 ViewModel 发）
 // ---------------------------------------------------------------------------
 
-const val SUMMARY_SYSTEM = """你是对话摘要助手。请把用户提供的对话记录压缩成一段可长期使用的记忆，供后续对话继续使用。
+const val SUMMARY_SYSTEM = """你是对话摘要助手。请把用户提供的对话记录压缩成结构化长期记忆，供后续对话继续使用。
 要求：
-1. 保留用户身份/偏好/长期目标、已确认的事实与决定、关键结论、未完成事项与约定；
-2. 不要编造、不要评价、不要输出 Markdown 标题或列表符号之外的格式；
-3. 用第三人称陈述，中文，控制在 800 字以内；
-4. 若同时提供了「此前记忆」，请把新信息与旧记忆合并去重，输出更新后的完整记忆。"""
+1. 不要编造、不要评价；用第三人称陈述；
+2. 若同时提供了「此前记忆」，把新信息与旧记忆合并去重，输出更新后的完整记忆；
+3. 严格按下面四节输出（每节一行「【小节】内容」，没有内容的节写「无」），总量不超过 800 字：
+【事实】已确认的关键事实、数据、决定、结论
+【偏好】用户明确的偏好、习惯、风格要求
+【待办】未完成事项、约定、下一步
+【背景】对话涉及的项目/场景/目标（用于理解后续问题）"""
 
 const val SUMMARY_MAX_TOKENS = 2048
-private const val TRANSCRIPT_TOKEN_BUDGET = 40_000
+// 摘要 transcript 预算：flash 窗口 1M，128K 可一次覆盖聊天跟随档的全部历史
+// （原 40K：中途开启自动整理的长对话只有最近 40K 进记忆，被裁掉的更早内容直接出桌）
+private const val TRANSCRIPT_TOKEN_BUDGET = 128_000
 
-fun buildSummaryPrompt(messages: List<LocalMessage>, previousMemory: String?): String? {
-    val entries = messages.mapNotNull { message ->
+/**
+ * 摘要 prompt 构造。
+ * @param sinceRounds 只摘「上次整理之后」的轮次（增量整理，参考 dsh-auto-memory 的周期沉淀）：
+ *   上次整理时已覆盖的轮次不再重复送进摘要请求——省 token、摘要更聚焦。
+ *   0 = 全量（首次整理 / 手动全量整理）。
+ */
+fun buildSummaryPrompt(messages: List<LocalMessage>, previousMemory: String?, sinceRounds: Int = 0): String? {
+    // 增量：裁掉前 sinceRounds 轮（每轮 = user + 若干 assistant 分支，用 getContextRounds 对齐）
+    val targetMessages = if (sinceRounds > 0) {
+        val rounds = getContextRounds(messages)
+        if (rounds.size > sinceRounds) {
+            rounds.drop(sinceRounds).flatMap { listOfNotNull(it.user, it.reply) }
+        } else {
+            messages // 上次整理后没有新轮次：退回全量（保持与旧行为一致）
+        }
+    } else {
+        messages
+    }
+    val entries = targetMessages.mapNotNull { message ->
         if (message.role == "user") {
             val files = message.files.map { it.name }.filter { it.isNotBlank() }
             val content = message.content.trim()

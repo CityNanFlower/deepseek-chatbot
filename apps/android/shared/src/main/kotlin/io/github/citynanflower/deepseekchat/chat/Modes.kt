@@ -196,10 +196,23 @@ fun buildSystemPrompt(session: LocalSession?, includeMemory: Boolean = true): St
     }
     if (includeMemory) {
         session?.memory?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            parts.add("长期记忆（由此前对话整理，可能不完整，仅作参考）：\n$it")
+            // 交接账本（handoff，参考 dsh-auto-memory）：把【待办/进行中】提到记忆最前，
+            // 压缩后模型先看到「当前该继续什么」，再看到背景事实——防止压缩后丢任务线索
+            parts.add("长期记忆（由此前对话整理，可能不完整，仅作参考）：\n${promotePendingSection(it)}")
         }
     }
     return parts.filter { it.isNotBlank() }.joinToString("\n\n")
+}
+
+/** 把结构化记忆中的【待办】节提到最前（原位置移除），其余节保持顺序 */
+internal fun promotePendingSection(memory: String): String {
+    val marker = "【待办】"
+    if (!memory.contains(marker)) return memory
+    val lines = memory.lines()
+    val pending = lines.filter { it.trimStart().startsWith(marker) }
+    if (pending.isEmpty()) return memory
+    val rest = lines.filter { !it.trimStart().startsWith(marker) }
+    return (pending + listOf("") + rest).joinToString("\n").trim()
 }
 
 /** 创作模式独立标题请求的 system 提示。 */

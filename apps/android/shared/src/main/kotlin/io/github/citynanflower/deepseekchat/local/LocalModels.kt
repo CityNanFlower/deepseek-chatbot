@@ -44,10 +44,26 @@ data class LocalSession(
     val genreId: String? = null,
     val temperature: Double? = null,
     val memory: String? = null,
+    /** 整理记忆（手动/自动）的摘要请求用量：计入会话累计消耗，不进「本轮用量」，不进归档 */
+    val memorySummaryUsage: LocalUsage? = null,
     /** 最近一次整理记忆的时间（仅本机，用于冷却展示；不进归档） */
     val memoryUpdatedAt: Long? = null,
-    /** 最近一次整理时的对话轮数（配合 8 轮间隔） */
-    val memoryUpdatedRounds: Int = 0,
+    /** 最近一次整理时的对话轮数（配合 8 轮间隔）；容忍旧数据的 null，解析失败会丢整个会话 */
+    val memoryUpdatedRounds: Int? = null,
+    /** 记忆整理事件记录（最近 20 条，仅本机，不进归档） */
+    val memoryEvents: List<MemoryEvent> = emptyList(),
+)
+
+/** 一次记忆整理事件（仅本机统计：何时、为何、覆盖多少轮、记忆多长） */
+@Serializable
+data class MemoryEvent(
+    val at: Long,
+    /** auto / manual */
+    val source: String,
+    /** 本次整理覆盖的轮次数 */
+    val rounds: Int,
+    /** 整理后的记忆字数 */
+    val chars: Int,
 )
 
 @Serializable
@@ -86,6 +102,8 @@ data class LocalMessage(
     val startedAt: Long? = null,
     /** 本轮结束时间（毫秒）；生成中为 null，结束后写入。 */
     val finishedAt: Long? = null,
+    /** 纯生成耗时毫秒（首个输出增量→流结束，扣除服务端工具往返等待）；旧数据为 null 时回退 finishedAt-startedAt。 */
+    val netGenMillis: Long? = null,
 )
 
 @Serializable
@@ -143,13 +161,15 @@ fun LocalSession.visibleMessages(): List<LocalMessage> {
     val root = rootMessageId?.let(byId::get)
         ?: messages.firstOrNull { it.parentId == null }
         ?: return emptyList()
+    // 分组按需构建一次：原实现每步循环里调 childrenByParent()（全量 groupBy），长会话 O(n²)
+    var byParent: Map<String?, List<LocalMessage>>? = null
     val result = ArrayList<LocalMessage>()
     var current: LocalMessage? = root
     var guard = 0
     while (current != null && guard++ <= messages.size) {
         result.add(current)
         val next = current.selectedChildId?.let(byId::get)
-            ?: childrenByParent()[current.id]?.maxByOrNull { numericOrder(it) }
+            ?: (byParent ?: childrenByParent().also { byParent = it })[current.id]?.maxByOrNull { numericOrder(it) }
         current = next
     }
     return result
