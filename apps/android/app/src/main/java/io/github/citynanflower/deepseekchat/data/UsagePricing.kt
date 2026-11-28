@@ -112,6 +112,14 @@ object UsagePricing {
         val extraTotal: Double = 0.0,
     )
 
+    /** 消息自身记录的模型（混合标准/强化会话按各自档位计价）；缺失时回退会话当前模型 */
+    fun modelFor(message: io.github.citynanflower.deepseekchat.local.LocalMessage, fallback: ChatModel): ChatModel =
+        when (message.model) {
+            ChatModel.Pro.wire -> ChatModel.Pro
+            ChatModel.Flash.wire -> ChatModel.Flash
+            else -> fallback
+        }
+
     fun sessionCost(messages: List<io.github.citynanflower.deepseekchat.local.LocalMessage>, model: ChatModel): CumulativeCost {
         var total = 0.0
         var peak = 0.0
@@ -124,7 +132,8 @@ object UsagePricing {
         var outputAmount = 0.0
         messages.forEach { message ->
             val usage = message.usage ?: return@forEach
-            val cost = cost(usage, model, message.createdAt)
+            // 每条消息按它自己当时的模型计价：混合标准/强化的会话累计金额才正确
+            val cost = cost(usage, modelFor(message, model), message.createdAt)
             total += cost.total
             if (cost.period == PricePeriod.Peak) peak += cost.total else offPeak += cost.total
             hit += cost.cacheHitTokens
@@ -157,6 +166,7 @@ object UsagePricing {
     ): CumulativeCost {
         val branch = sessionCost(session.visibleMessages(), model)
         val all = sessionCost(session.messages, model)
+        // 累计消耗只统计对话往返（用户拍板）；压缩等费用归入未来的成本管理工具
         return branch.copy(
             total = all.total,
             extraTotal = (all.total - branch.total).coerceAtLeast(0.0),

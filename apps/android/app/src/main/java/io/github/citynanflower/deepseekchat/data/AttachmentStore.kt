@@ -38,12 +38,16 @@ class AttachmentStore(context: Context) {
         val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
             ?: return null
         runCatching { target.writeBytes(bytes) }.getOrNull() ?: return null
+        // isImage 兜底嗅探：部分文件选择器对图片报 application/octet-stream，
+        // 只看 mime 会把图当文档按 size/4 估算 token（一张 3MB 图 ≈ 32K，直接吃满对话预算）
+        val isImage = mime.startsWith("image/") ||
+            extension?.lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif")
         return LocalFile(
             id = id,
             serverId = null,
             name = displayName,
             size = if (size > 0) size else bytes.size.toLong(),
-            isImage = mime.startsWith("image/"),
+            isImage = isImage,
             mimeType = mime,
             localPath = target.name,
         )

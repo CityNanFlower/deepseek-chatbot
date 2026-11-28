@@ -13,6 +13,7 @@ import io.github.citynanflower.deepseekchat.local.toPortable
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 会话仓库：每个会话一个 LocalSession JSON 文件。
@@ -121,11 +122,11 @@ class SessionRepository(context: Context) {
             }
             backup.deleteRecursively()
             if (root.exists() && !root.renameTo(backup)) {
-                throw IllegalStateException("无法备份原会话")
+                throw IllegalStateException(tr("无法备份原会话"))
             }
             if (!staging.renameTo(root)) {
                 if (backup.exists()) backup.renameTo(root)
-                throw IllegalStateException("无法替换会话目录")
+                throw IllegalStateException(tr("无法替换会话目录"))
             }
             backup.deleteRecursively()
             cache = sortSessions(imported)

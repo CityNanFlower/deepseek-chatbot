@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 及以下的系统备份规则：
+     云备份限额 25MB —— 只备份会话与设置；附件（图片/文档）体积不可控，排除，
+     需要完整备份请用应用内「导出全部会话」ZIP（含附件）。 -->
+<full-backup-content>
+    <include domain="file" path="sessions" />
+    <include domain="file" path="images" />
+    <exclude domain="file" path="attachments" />
+    <include domain="sharedpref" path="deepseek-settings.xml" />
+</full-backup-content>
