@@ -558,22 +558,22 @@ fun ReadAloudIcon(
     Canvas(modifier.size(iconSize)) {
         val w = size.width
         val h = size.height
-        // 喇叭主体：矩形音箱 + 右侧锥形
+        // 喇叭主体：矩形音箱 + 右侧锥形（尽量填满 22dp 光学框，与顶栏其他图标同量级）
         val body = Path().apply {
-            moveTo(w * 0.14f, h * 0.40f)
-            lineTo(w * 0.27f, h * 0.40f)
-            lineTo(w * 0.40f, h * 0.27f)
-            lineTo(w * 0.40f, h * 0.73f)
-            lineTo(w * 0.27f, h * 0.60f)
-            lineTo(w * 0.14f, h * 0.60f)
+            moveTo(w * 0.06f, h * 0.38f)
+            lineTo(w * 0.24f, h * 0.38f)
+            lineTo(w * 0.44f, h * 0.22f)
+            lineTo(w * 0.44f, h * 0.78f)
+            lineTo(w * 0.24f, h * 0.62f)
+            lineTo(w * 0.06f, h * 0.62f)
             close()
         }
         drawPath(body, ink)
         // 两道音波：以喇叭口为圆心向右展开
-        val cx = w * 0.38f
+        val cx = w * 0.44f
         val cy = h * 0.5f
         for (i in 0 until count) {
-            val r = w * (0.22f + 0.13f * i)
+            val r = w * (0.24f + 0.16f * i)
             drawArc(
                 color = ink,
                 startAngle = -55f,
@@ -587,8 +587,8 @@ fun ReadAloudIcon(
         if (muted && slash > 0.001f) {
             drawLine(
                 color = ink,
-                start = Offset(w * 0.12f, h * 0.18f),
-                end = Offset(w * (0.12f + 0.76f * slash), h * (0.18f + 0.64f * slash)),
+                start = Offset(w * 0.06f, h * 0.12f),
+                end = Offset(w * (0.06f + 0.86f * slash), h * (0.12f + 0.76f * slash)),
                 strokeWidth = 1.6.dp.toPx(),
                 cap = StrokeCap.Round,
             )
