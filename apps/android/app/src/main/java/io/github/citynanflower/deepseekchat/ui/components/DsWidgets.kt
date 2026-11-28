@@ -571,12 +571,13 @@ fun ReadAloudIcon(
                 Icon(DsIcons.speakerBody, contentDescription = null, tint = ink, modifier = Modifier.fillMaxSize())
                 Canvas(Modifier.fillMaxSize()) {
                     if (slash > 0.001f) {
+                        // 从右下向左上“键入”划出（斜线从右下开始生长）
                         drawLine(
                             color = ink,
-                            start = Offset(size.width * 0.10f, size.height * 0.12f),
+                            start = Offset(size.width * 0.90f, size.height * 0.88f),
                             end = Offset(
-                                size.width * (0.10f + 0.80f * slash),
-                                size.height * (0.12f + 0.76f * slash),
+                                size.width * (0.90f - 0.80f * slash),
+                                size.height * (0.88f - 0.76f * slash),
                             ),
                             strokeWidth = 1.6.dp.toPx(),
                             cap = StrokeCap.Round,

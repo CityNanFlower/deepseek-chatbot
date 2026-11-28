@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -830,27 +829,30 @@ private fun ThinkGlyph(
         val ovalH = size.height * 0.31f
         val topLeft = Offset(c.x - ovalW / 2f, c.y - ovalH / 2f)
         val ovalSize = Size(ovalW, ovalH)
-        rotate(45f + ring1.value, c) {
-            drawArc(
-                color = tint,
-                startAngle = 0f,
-                sweepAngle = 210f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = ovalSize,
-                style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-            )
-        }
-        rotate(-45f + ring2.value, c) {
-            drawArc(
-                color = tint,
-                startAngle = 0f,
-                sweepAngle = 210f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = ovalSize,
-                style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-            )
+        // 每个椭圆画成两个半圆（各 174°，只留 6° 缺口），转动时不会丢掉半圈线条
+        for (start in listOf(0f, 180f)) {
+            rotate(45f + ring1.value, c) {
+                drawArc(
+                    color = tint,
+                    startAngle = start,
+                    sweepAngle = 174f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = ovalSize,
+                    style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+            }
+            rotate(-45f + ring2.value, c) {
+                drawArc(
+                    color = tint,
+                    startAngle = start,
+                    sweepAngle = 174f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = ovalSize,
+                    style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+            }
         }
         drawCircle(color = tint, radius = 1.23.dp.toPx(), center = c)
     }
@@ -863,63 +865,25 @@ private fun GlobeGlyph(
     tint: Color,
     modifier: Modifier,
 ) {
-    val phase = remember { Animatable(0f) }
-    var animating by remember { mutableStateOf(false) }
+    val rotation = remember { Animatable(0f) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(selected) {
         if (first) {
             first = false
             return@LaunchedEffect
         }
-        animating = true
-        phase.snapTo(0f)
-        // 经线转一圈再转回来（0→2π→0），外圆/赤道固定
-        phase.animateTo(
-            (2 * kotlin.math.PI).toFloat(),
-            tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        // 每点一次朝同一方向转半圈（不清零、不回位）；慢一点
+        rotation.animateTo(
+            targetValue = rotation.value + 180f,
+            animationSpec = tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         )
-        phase.animateTo(
-            0f,
-            tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        )
-        animating = false
     }
-    if (!animating) {
-        Icon(painter = painter, contentDescription = null, modifier = modifier, tint = tint)
-        return
-    }
-    Canvas(modifier) {
-        val c = center
-        val radius = size.minDimension * 0.44f
-        val stroke = 1.3.dp.toPx()
-        val cap = androidx.compose.ui.graphics.StrokeCap.Round
-        drawCircle(color = tint, radius = radius, center = c, style = Stroke(width = stroke))
-        drawLine(
-            color = tint,
-            start = Offset(c.x - radius, c.y),
-            end = Offset(c.x + radius, c.y),
-            strokeWidth = stroke,
-            cap = cap,
-        )
-        // 三条经线 = 从北极到南极的纵向曲线，横向鼓度随相位变化 → 像线框地球自转
-        val top = c.y - radius
-        val bottom = c.y + radius
-        val h = bottom - top
-        val maxW = radius * 0.95f
-        val offsets = listOf(0f, (kotlin.math.PI / 2).toFloat(), kotlin.math.PI.toFloat())
-        for (off in offsets) {
-            val w = maxW * kotlin.math.cos(phase.value + off)
-            val meridian = Path().apply {
-                moveTo(c.x, top)
-                cubicTo(c.x + w, top + h * 0.30f, c.x + w, top + h * 0.70f, c.x, bottom)
-            }
-            drawPath(
-                path = meridian,
-                color = tint,
-                style = Stroke(width = stroke, cap = cap),
-            )
-        }
-    }
+    Icon(
+        painter = painter,
+        contentDescription = null,
+        modifier = modifier.graphicsLayer { rotationZ = rotation.value },
+        tint = tint,
+    )
 }
 
 @Composable
