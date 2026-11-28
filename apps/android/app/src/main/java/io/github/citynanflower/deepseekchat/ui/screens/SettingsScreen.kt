@@ -3,6 +3,7 @@
 package io.github.citynanflower.deepseekchat.ui.screens
 
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -162,10 +163,9 @@ enum class SettingsPage(val title: String, val parent: SettingsPage?) {
     Shared("我分享过的对话", Data),
 }
 
-private const val APP_VERSION = "0.1.0-rc.1"
-private const val APP_VERSION_CODE = 1
-/** 线上最新版本常量：发布新版本时更新 */
-private const val LATEST_APP_VERSION = "0.1.0-rc.1"
+// 版本号唯一来源：app/build.gradle.kts 的 versionName / versionCode
+private val APP_VERSION = io.github.citynanflower.deepseekchat.BuildConfig.VERSION_NAME
+private val APP_VERSION_CODE = io.github.citynanflower.deepseekchat.BuildConfig.VERSION_CODE
 
 @Composable
 fun SettingsScreen(
@@ -195,8 +195,10 @@ fun SettingsScreen(
             blackTip = null
         }
     }
-    // 检查更新：发现新版本时弹更新对话框
-    var updateDialog by remember { mutableStateOf(false) }
+    // 检查更新：GitHub Releases；发现新版本时弹更新对话框
+    var updateRelease by remember { mutableStateOf<io.github.citynanflower.deepseekchat.data.GitHubRelease?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
 
@@ -210,10 +212,33 @@ fun SettingsScreen(
     androidx.activity.compose.BackHandler(enabled = page != SettingsPage.Root) { navigateBack() }
 
     val checkUpdate = {
-        if (APP_VERSION != LATEST_APP_VERSION) {
-            updateDialog = true
-        } else {
-            showTip(tr("当前已是最新版本"))
+        if (!checkingUpdate) {
+            checkingUpdate = true
+            showTip(tr("正在检查更新…"))
+            scope.launch {
+                val result = io.github.citynanflower.deepseekchat.data.UpdateChecker.check(
+                    io.github.citynanflower.deepseekchat.BuildConfig.GITHUB_REPO,
+                    APP_VERSION,
+                )
+                when (result) {
+                    is io.github.citynanflower.deepseekchat.data.UpdateResult.Available ->
+                        updateRelease = result.release
+                    io.github.citynanflower.deepseekchat.data.UpdateResult.UpToDate ->
+                        showTip(tr("当前已是最新版本"))
+                    is io.github.citynanflower.deepseekchat.data.UpdateResult.Failed -> {
+                        val reason = when (result.reason) {
+                            io.github.citynanflower.deepseekchat.data.FailureReason.NotConfigured ->
+                                tr("仓库未配置", en = "Repository not configured")
+                            io.github.citynanflower.deepseekchat.data.FailureReason.Network ->
+                                tr("网络错误", en = "Network error")
+                            io.github.citynanflower.deepseekchat.data.FailureReason.Http ->
+                                result.detail
+                        }
+                        showTip(tr("检查更新失败：%s").format(reason))
+                    }
+                }
+                checkingUpdate = false
+            }
         }
         Unit
     }
@@ -342,8 +367,8 @@ fun SettingsScreen(
         // 居中黑底白字小弹窗（与主页自动朗读提示共用 DsCenterTip）
         DsCenterTip(blackTip)
     }
-    if (updateDialog) {
-        UpdateDialog(onDismiss = { updateDialog = false })
+    updateRelease?.let { release ->
+        UpdateDialog(release = release, onDismiss = { updateRelease = null })
     }
 }
 
@@ -964,7 +989,7 @@ private fun MinorModePage(
                     Box(Modifier.weight(1f)) {
                         MinorWheel(
                             values = years,
-                            suffix = if (englishUi) "" else "年",
+                            suffix = if (englishUi) "" else tr("年"),
                             selected = year,
                             onSelect = { year = it },
                             alignEnd = true,
@@ -975,7 +1000,7 @@ private fun MinorModePage(
                     Box(Modifier.weight(1f)) {
                         MinorWheel(
                             values = months,
-                            suffix = if (englishUi) "" else "月",
+                            suffix = if (englishUi) "" else tr("月"),
                             selected = month,
                             onSelect = { month = it },
                             alignEnd = false,
@@ -1755,22 +1780,31 @@ private fun SharedSessionsPage(
 }
 
 @Composable
-private fun UpdateDialog(onDismiss: () -> Unit) {
+private fun UpdateDialog(
+    release: io.github.citynanflower.deepseekchat.data.GitHubRelease,
+    onDismiss: () -> Unit,
+) {
     val colors = LocalDeepSeekColors.current
     val uriHandler = LocalUriHandler.current
+    val version = release.tagName.removePrefix("v").ifBlank { release.name }
+    val note = release.body.trim().ifBlank { tr("本次更新包含稳定性改进与界面细节优化。") }
     DSDialog(
         title = tr("发现新版本"),
         onDismiss = onDismiss,
         content = {
-            Column {
+            Column(
+                Modifier
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Text(
-                    tr("最新版本：%s(%s)").format(LATEST_APP_VERSION, APP_VERSION_CODE),
+                    tr("最新版本：%s").format(version),
                     fontSize = (DsTokens.fs16 * LocalFontScale.current).sp,
                     color = colors.textPrimary,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    tr("本次更新包含稳定性改进与界面细节优化。"),
+                    note,
                     style = DsCaptionTextStyle(),
                     color = colors.textSecondary,
                 )
@@ -1779,9 +1813,12 @@ private fun UpdateDialog(onDismiss: () -> Unit) {
         footer = {
             DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("取消"), style = DsButtonStyle.Outlined, onClick = onDismiss)
             DsButton(tr("前往下载"), onClick = {
-                runCatching {
-                    uriHandler.openUri("https://github.com/citynanflower/deepseek-chatbot/releases/latest")
-                }
+                val downloadUrl = release.assets
+                    .firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && it.downloadUrl.isNotBlank() }
+                    ?.downloadUrl
+                    ?: release.htmlUrl.takeIf { it.isNotBlank() }
+                    ?: "https://github.com/citynanflower/deepseek-chatbot/releases/latest"
+                runCatching { uriHandler.openUri(downloadUrl) }
                 onDismiss()
             })
         },
@@ -1870,18 +1907,8 @@ private fun FontSizePage(state: ChatUiState, vm: ChatViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Icon(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_small),
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.height((26 * iconScale).dp).aspectRatio(16f / 26f),
-                    )
-                    Icon(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_large),
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.height((26 * iconScale).dp).aspectRatio(16f / 26f),
-                    )
+                    FontGlyph(height = (26 * iconScale).dp, large = false)
+                    FontGlyph(height = (26 * iconScale).dp, large = true)
                 }
                 Text(
                     tr("标准"),
@@ -3010,6 +3037,24 @@ private fun PresetEditDialog(
 
 /** 设置行：40dp 高；icon 可空（未成年人模式无图标）；label fs15/值 fs15 */
 /** 字体大小图标：官方 ic_font_size_small + ic_font_size_large 双矢量并排（18dp 高、底对齐、2dp 隙）。 */
+/** 字号图标：自绘 A/a（替代官方双矢量，避免直接复用官方资源）。 */
+@Composable
+private fun FontGlyph(height: androidx.compose.ui.unit.Dp, large: Boolean) {
+    val colors = LocalDeepSeekColors.current
+    Box(
+        Modifier.height(height).aspectRatio(16f / 26f),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Text(
+            text = if (large) "A" else "a",
+            fontSize = (height.value * 0.82f).sp,
+            lineHeight = (height.value * 0.92f).sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary,
+        )
+    }
+}
+
 @Composable
 private fun FontAAIcon(modifier: Modifier = Modifier) {
     val colors = LocalDeepSeekColors.current
@@ -3019,18 +3064,8 @@ private fun FontAAIcon(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy((-2).dp),
     ) {
-        Icon(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_small),
-            contentDescription = null,
-            tint = colors.textPrimary,
-            modifier = Modifier.height((16 * LocalIconScale.current).dp).aspectRatio(16f / 26f),
-        )
-        Icon(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_off_font_size_large),
-            contentDescription = null,
-            tint = colors.textPrimary,
-            modifier = Modifier.height((22 * LocalIconScale.current).dp).aspectRatio(16f / 26f),
-        )
+        FontGlyph(height = (16 * LocalIconScale.current).dp, large = false)
+        FontGlyph(height = (22 * LocalIconScale.current).dp, large = true)
     }
 }
 

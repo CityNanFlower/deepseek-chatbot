@@ -2,9 +2,11 @@
 <!-- Android 11 及以下的系统备份规则：
      云备份限额 25MB —— 只备份会话与设置；附件（图片/文档）体积不可控，排除，
      需要完整备份请用应用内「导出全部会话」ZIP（含附件）。 -->
+<!-- 注意：存在 <include> 时，未列出的路径即为排除；不要再写未 include 的 <exclude>（lintVital 会报错）。
+     - attachments 未列出 → 不进云备份
+     - deepseek-secret.xml（API Key 密文）未列出 → 不进任何备份 -->
 <full-backup-content>
     <include domain="file" path="sessions" />
     <include domain="file" path="images" />
-    <exclude domain="file" path="attachments" />
     <include domain="sharedpref" path="deepseek-settings.xml" />
 </full-backup-content>

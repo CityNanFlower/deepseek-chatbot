@@ -9,7 +9,6 @@ coroutines = "1.8.1"
 serialization = "1.6.3"
 okhttp = "4.12.0"
 coil3 = "3.5.0"
-lottieCompose = "6.6.3"
 jlatexmath = "0.1.0"
 haze = "1.7.0"
 junit = "4.13.2"
@@ -18,7 +17,6 @@ androidMinSdk = "26"
 androidTargetSdk = "36"
 
 [libraries]
-lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottieCompose" }
 jlatexmath-android = { module = "ru.noties:jlatexmath-android", version.ref = "jlatexmath" }
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
