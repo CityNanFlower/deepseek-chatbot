@@ -14,6 +14,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 流式朗读器（对齐 Web voice/speaker.ts）：
@@ -29,6 +30,8 @@ class CallSpeaker(
     private val onStart: () -> Unit,
     private val onError: () -> Unit,
     private val onEnded: () -> Unit,
+    /** 播放音量包络（PCM 块 RMS，约 15Hz）：驱动语音球「随说话变大变小」 */
+    private val onLevel: (Float) -> Unit = {},
 ) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -194,13 +197,23 @@ class CallSpeaker(
                 .build()
             http.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("TTS ${response.code}")
-                val source = response.body?.source() ?: throw IOException("TTS 响应体为空")
+                val source = response.body?.source() ?: throw IOException(tr("TTS 响应体为空"))
                 val buffer = ByteArray(TTS_CHUNK)
                 while (!stopped) {
                     val read = source.read(buffer, 0, buffer.size)
                     if (read == -1) break
                     if (read > 0) {
                         player.push(if (read == buffer.size) buffer else buffer.copyOf(read))
+                        // PCM16 LE 块 RMS → 播放音量包络
+                        var sum = 0.0
+                        var i = 0
+                        while (i + 1 < read) {
+                            val v = ((buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)).toShort() / 32768f
+                            sum += v * v
+                            i += 2
+                        }
+                        val n = read / 2
+                        if (n > 0) onLevel(kotlin.math.sqrt(sum / n).toFloat())
                         if (!started) {
                             started = true
                             onStart()

@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,18 +47,21 @@ import io.github.citynanflower.deepseekchat.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -77,17 +82,20 @@ import androidx.compose.material.icons.rounded.MicOff
 import io.github.citynanflower.deepseekchat.voice.VoiceCallPhase
 import io.github.citynanflower.deepseekchat.voice.VoiceCallState
 import io.github.citynanflower.deepseekchat.voice.VoiceScenario
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
-private val PHASE_STATUS = mapOf(
-    VoiceCallPhase.Idle to "点击麦克风开始",
-    VoiceCallPhase.Listening to "正在聆听",
-    VoiceCallPhase.Transcribing to "正在识别",
-    VoiceCallPhase.Thinking to "正在思考",
-    VoiceCallPhase.Speaking to "正在说话",
-)
+/** 语言切换后重新取值：每次按当前语言翻译。 */
+private fun phaseStatus(phase: VoiceCallPhase): String = when (phase) {
+    VoiceCallPhase.Idle -> tr("点击麦克风开始")
+    VoiceCallPhase.Listening -> tr("正在聆听")
+    VoiceCallPhase.Transcribing -> tr("正在识别")
+    VoiceCallPhase.Thinking -> tr("正在思考")
+    VoiceCallPhase.Speaking -> tr("正在说话")
+    else -> ""
+}
 
 /** 文字转录面板的一轮对话 */
-data class VoiceTranscriptTurn(val isUser: Boolean, val text: String)
+data class VoiceTranscriptTurn(val isUser: Boolean, val text: String, val isStreaming: Boolean = false)
 
 /**
  * 语音通话全屏层（对齐 Web voiceCall/VoiceCallOverlay.module.css，双端同一版式）：
@@ -108,50 +116,56 @@ fun VoiceCallScreen(
 ) {
     val colors = VoiceCallColors.of(light)
     val scale = LocalFontScale.current
+    // 通话时长：进入页面即开始计时（关闭/退出即重置）
+    var elapsedSec by remember { androidx.compose.runtime.mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        val start = System.currentTimeMillis()
+        while (true) {
+            elapsedSec = (System.currentTimeMillis() - start) / 1000
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val elapsedText = if (elapsedSec >= 3600) {
+        "%d:%02d:%02d".format(elapsedSec / 3600, (elapsedSec % 3600) / 60, elapsedSec % 60)
+    } else {
+        "%02d:%02d".format(elapsedSec / 60, elapsedSec % 60)
+    }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .navigationBarsPadding()
-            .statusBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            // ---------- 顶栏 ----------
+    Box(Modifier.fillMaxSize()) {
+        // 呼吸氛围背景：铺满全屏（含状态栏/导航栏区域），音色弥散光 + 无缝流动光带
+        CallAmbient(light = light, phase = state.phase, voice = state.voice, modifier = Modifier.matchParentSize())
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+        ) {
+            // ---------- 顶栏：通话时长 + 场景选择 + 设置（同一行，场景居中） ----------
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 40.dp),
+                    .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CallIconButton(colors, contentDescription = "关闭") { onClose() }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    Text(
-                        "语音通话",
-                        fontSize = 16.sp * scale,
-                        lineHeight = 24.sp * scale,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.fg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (sessionTitle.isNotBlank()) {
-                        Text(
-                            sessionTitle,
-                            fontSize = 12.sp * scale,
-                            lineHeight = 17.sp * scale,
-                            color = colors.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                Text(
+                    elapsedText,
+                    fontSize = (22 * scale).sp,
+                    lineHeight = (30 * scale).sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.fg,
+                    letterSpacing = 0.5.sp,
+                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    ScenarioPill(colors, state.scenario, onScenarioOpen)
                 }
-                ScenarioPill(colors, state.scenario, onScenarioOpen)
-                CallIconButton(colors, icon = DsIcons.sliders, contentDescription = "通话设置") {
-                    onSettingsOpen()
-                }
+                CallIconButton(
+                    colors,
+                    icon = DsIcons.sliders,
+                    contentDescription = tr("通话设置"),
+                    size = 44.dp,
+                    iconSize = 18.dp,
+                ) { onSettingsOpen() }
             }
 
             // ---------- 舞台 ----------
@@ -164,23 +178,31 @@ fun VoiceCallScreen(
                 }
             }
 
-            // ---------- 底部三键 ----------
-            Row(
+            // ---------- 底部三键（玻璃条：深色 12% 白 / 浅色 80% 白） ----------
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 360.dp)
+                    .widthIn(max = 380.dp)
                     .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (light) Color(0xCCFFFFFF) else Color(0x1FFFFFFF))
+                    .border(1.dp, colors.border, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                MicCircleButton(colors, micOn = state.micEnabled, onToggleMic)
-                HangupButton(onClose)
-                TextModeButton(colors, on = state.textMode, onToggleTextMode)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    MicCircleButton(colors, micOn = state.micEnabled, light = light, onToggleMic)
+                    HangupButton(onClose)
+                    TextModeButton(colors, on = state.textMode, light = light, onToggleTextMode)
+                }
             }
 
             Text(
-                "轻点麦克风开始，回答自动朗读",
+                tr("轻点麦克风开始，回答自动朗读"),
                 fontSize = 12.sp * scale,
                 lineHeight = 18.sp * scale,
                 color = colors.muted,
@@ -193,6 +215,175 @@ fun VoiceCallScreen(
     }
 }
 
+/**
+ * 通话页呼吸背景：底色 + 音色弥散光 + 两条无缝循环的斜向光带。
+ * - 色调跟随音色（海星暖金 / 暗潮深蓝），与品牌蓝混合，球体与背景同呼吸；
+ * - 光带循环区间按「带宽 + 旋转倾斜余量」计算，端点完全离屏 → 重置零闪跳；
+ * - 能量随相位变化（Speaking 最亮、Idle 最弱），600ms 平滑过渡；
+ * - 与球体分层：背景只提供「空气感」，不加任何硬边/几何图形。
+ */
+@Composable
+private fun CallAmbient(light: Boolean, phase: VoiceCallPhase, voice: String, modifier: Modifier = Modifier) {
+    val brand = io.github.citynanflower.deepseekchat.ui.LocalDeepSeekColors.current.brand
+    // 音色氛围色：stella 暖金 / tide 深蓝，与品牌蓝各占一半，保持页面底色不跑偏
+    val voiceTint = if (voice == "tide") Color(0xFF4D6BFE) else Color(0xFFFFC94D)
+    val tint = androidx.compose.ui.graphics.lerp(brand, voiceTint, 0.5f)
+    val active = phase == VoiceCallPhase.Speaking || phase == VoiceCallPhase.Listening
+    val energy by animateFloatAsState(
+        targetValue = when (phase) {
+            VoiceCallPhase.Speaking -> 1f
+            VoiceCallPhase.Listening -> 0.55f
+            VoiceCallPhase.Transcribing -> 0.5f
+            VoiceCallPhase.Thinking -> 0.4f
+            VoiceCallPhase.Idle -> 0f
+        },
+        animationSpec = tween(600, easing = EaseInOut),
+        label = "ambient-energy",
+    )
+    val transition = rememberInfiniteTransition(label = "ambient")
+    val breath by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (active) 2800 else 6400, easing = EaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ambient-breath",
+    )
+    // 竖向持续流动（单向循环，区间含离屏余量 → 无缝）
+    val flowY by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                if (active) 6500 else 11000,
+                easing = androidx.compose.animation.core.LinearEasing,
+            ),
+        ),
+        label = "ambient-flow-y",
+    )
+    // 横向持续流动（与竖向叠加 → 两个方向都在动）
+    val flowX by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                if (active) 8000 else 13500,
+                easing = androidx.compose.animation.core.LinearEasing,
+            ),
+        ),
+        label = "ambient-flow-x",
+    )
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // 1) 斜向底色渐变（参考实拍：深色 = 深海军蓝 → 近黑；浅色 = 白蓝 → 淡蓝灰）
+        drawRect(
+            Brush.linearGradient(
+                colors = if (light) {
+                    listOf(Color(0xFFFBFDFF), Color(0xFFEDF3FF), Color(0xFFDCE7FA))
+                } else {
+                    listOf(Color(0xFF0E1B3E), Color(0xFF060B19), Color(0xFF02040A))
+                },
+                start = Offset(0f, 0f),
+                end = Offset(w, h),
+            ),
+        )
+        // 2) 竖向双光带：自下而上持续循环（活跃时加速）。
+        //    倾斜 -18°、横向跨度 2.2w → 旋转后竖向投影余量 ≈ 1.1w·sin18° ≈ 0.34w；
+        //    循环区间 = 屏高 + 带宽 + 2×余量，端点整条离屏 → 重置无闪跳。
+        rotate(degrees = -18f, pivot = Offset(w * 0.5f, h * 0.45f)) {
+            val margin = w * 0.40f
+            val bandH = h * 0.55f
+            val travel = h + bandH + margin * 2f
+            val a1 = (if (light) 0.07f else 0.09f) + breath * 0.03f + energy * 0.045f
+            val yA = h + margin - travel * flowY
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        tint.copy(alpha = a1 * 0.55f),
+                        tint.copy(alpha = a1),
+                        tint.copy(alpha = a1 * 0.45f),
+                        Color.Transparent,
+                    ),
+                    start = Offset(0f, yA),
+                    end = Offset(0f, yA + bandH),
+                ),
+                topLeft = Offset(-w * 0.6f, yA),
+                size = Size(w * 2.2f, bandH),
+            )
+            // 反向的第二条（更淡、更窄）
+            val bandHB = h * 0.34f
+            val travelB = h + bandHB + margin * 2f
+            val a2 = (if (light) 0.045f else 0.055f) + breath * 0.02f + energy * 0.03f
+            val yB = -margin - bandHB + travelB * (1f - flowY)
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        tint.copy(alpha = a2 * 0.5f),
+                        tint.copy(alpha = a2),
+                        Color.Transparent,
+                    ),
+                    start = Offset(0f, yB),
+                    end = Offset(0f, yB + bandHB),
+                ),
+                topLeft = Offset(-w * 0.6f, yB),
+                size = Size(w * 2.2f, bandHB),
+            )
+        }
+        // 3) 横向穿行的柔光带：与竖向叠加，背景从两个方向持续流动。
+        //    倾斜 14°、竖向跨度 1.5h → 横向投影余量 ≈ 0.75h·sin14° ≈ 0.18h，取 0.25h 保险。
+        rotate(degrees = 14f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+            val marginX = h * 0.25f
+            val bandW = w * 0.42f
+            val travelX = w + bandW + marginX * 2f
+            val xC = -marginX - bandW + travelX * flowX
+            val aC = (if (light) 0.045f else 0.055f) + breath * 0.02f + energy * 0.035f
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        tint.copy(alpha = aC),
+                        Color.Transparent,
+                    ),
+                    startX = xC,
+                    endX = xC + bandW,
+                ),
+                topLeft = Offset(xC, -h * 0.25f),
+                size = Size(bandW, h * 1.5f),
+            )
+        }
+        // 4) 球体后方的呼吸光（音色混合色，与球体同色系）
+        val top = Offset(w * 0.5f, h * 0.38f)
+        val topAlpha = (if (light) 0.07f else 0.09f) + breath * 0.03f + energy * 0.06f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(tint.copy(alpha = topAlpha), Color.Transparent),
+                center = top,
+                radius = w * 1.0f,
+            ),
+            radius = w * 1.0f,
+            center = top,
+        )
+        // 5) 左下副光：拉开层次
+        val low = Offset(w * 0.14f, h * 0.86f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    tint.copy(alpha = (if (light) 0.035f else 0.03f) + breath * 0.02f + energy * 0.02f),
+                    Color.Transparent,
+                ),
+                center = low,
+                radius = w * 0.7f,
+            ),
+            radius = w * 0.7f,
+            center = low,
+        )
+    }
+}
+
 /** 语音球固定锚点：通话/文字转录两种模式共用同一个居中锚点 */
 @Composable
 private fun SphereAnchor(state: VoiceCallState, light: Boolean) {
@@ -201,11 +392,11 @@ private fun SphereAnchor(state: VoiceCallState, light: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         val density = androidx.compose.ui.platform.LocalDensity.current
-        // 移动端球体：clamp(170px, 30vh, 230px)
+        // 球体画布：clamp(220dp, 38vh, 280dp)；墨染球本体约占画布 68%（其余留给羽化/光晕）
         val orbSize = with(density) {
-            val vh = maxHeight * 0.30f
-            val min = 170.dp
-            val max = 230.dp
+            val vh = maxHeight * 0.38f
+            val min = 220.dp
+            val max = 280.dp
             if (vh < min) min else if (vh > max) max else vh
         }
         val bottomPad = with(density) {
@@ -215,7 +406,9 @@ private fun SphereAnchor(state: VoiceCallState, light: Boolean) {
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(bottom = bottomPad),
+                .padding(bottom = bottomPad)
+                // 球心略高于舞台中心（约 42%），给下方状态/字幕留出空间
+                .offset(y = -(maxHeight * 0.08f)),
             contentAlignment = Alignment.Center,
         ) {
             val orbModifier = if (state.textMode) {
@@ -255,16 +448,18 @@ private fun LiveLayer(colors: VoiceCallColors, state: VoiceCallState, modifier: 
         ) {
             ThinkingDots(color = colors.fg)
             Text(
-                PHASE_STATUS[state.phase].orEmpty(),
+                phaseStatus(state.phase),
                 fontSize = 14.sp * scale,
                 lineHeight = 22.sp * scale,
                 color = colors.fg,
             )
         }
+        // 字幕区固定高度（用户 1 行 + 助手 2 行 + 间距）：
+        // 逐字换行不会改变布局高度，球体不会上下跳（设计文档 §2.4）。
         Column(
             Modifier
                 .widthIn(max = 400.dp)
-                .heightIn(max = 138.dp)
+                .height(78.dp)
                 .padding(horizontal = 12.dp),
         ) {
             if (state.userText.isNotBlank()) {
@@ -274,25 +469,27 @@ private fun LiveLayer(colors: VoiceCallColors, state: VoiceCallState, modifier: 
                     lineHeight = 24.sp * scale,
                     color = colors.fg,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
             if (state.assistantText.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = state.assistantText,
                     fontSize = 15.sp * scale,
                     lineHeight = 24.sp * scale,
                     color = colors.muted,
                     textAlign = TextAlign.Center,
-                    maxLines = 6,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
             if (state.userText.isBlank() && state.assistantText.isBlank()) {
                 Text(
-                    "直接说话即可。",
+                    tr("直接说话即可。"),
                     fontSize = 13.sp * scale,
                     lineHeight = 20.sp * scale,
                     color = colors.muted,
@@ -353,12 +550,22 @@ private fun TranscriptPane(colors: VoiceCallColors, turns: List<VoiceTranscriptT
                             .background(if (turn.isUser) colors.turnUserBg else colors.panel)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
-                        Text(
-                            turn.text,
-                            fontSize = 14.sp * scale,
-                            lineHeight = 23.sp * scale,
-                            color = colors.fg,
-                        )
+                        if (turn.isUser) {
+                            Text(
+                                turn.text,
+                                fontSize = 14.sp * scale,
+                                lineHeight = 23.sp * scale,
+                                color = colors.fg,
+                            )
+                        } else {
+                            // 助手回答是 markdown：粗体/列表/代码按富文本渲染（用户提问保持纯文本）；
+                            // 流式中的最后一轮启用预闭合，避免闪出单独的 **
+                            io.github.citynanflower.deepseekchat.ui.components.MarkdownText(
+                                markdown = turn.text,
+                                streaming = turn.isStreaming,
+                                contentColor = colors.fg,
+                            )
+                        }
                     }
                 }
             }
@@ -375,11 +582,14 @@ private fun CallIconButton(
     colors: VoiceCallColors,
     icon: androidx.compose.ui.graphics.painter.Painter? = null,
     contentDescription: String,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 36.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 16.dp,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier
-            .size(36.dp)
+        modifier
+            .size(size)
             .clip(CircleShape)
             .background(colors.iconBg)
             .border(1.dp, colors.border, CircleShape)
@@ -394,7 +604,7 @@ private fun CallIconButton(
             Icon(
                 painter = icon,
                 contentDescription = contentDescription,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(iconSize),
                 tint = colors.iconFg,
             )
         } else {
@@ -420,7 +630,7 @@ private fun ScenarioPill(colors: VoiceCallColors, scenario: VoiceScenario, onCli
     val scale = LocalFontScale.current
     Row(
         Modifier
-            .height(34.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(colors.panel)
             .border(1.dp, colors.border, RoundedCornerShape(999.dp))
@@ -429,7 +639,7 @@ private fun ScenarioPill(colors: VoiceCallColors, scenario: VoiceScenario, onCli
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -446,7 +656,8 @@ private fun ScenarioPill(colors: VoiceCallColors, scenario: VoiceScenario, onCli
         }
         Text(
             scenario.label,
-            fontSize = 12.sp * scale,
+            fontSize = 14.sp * scale,
+            lineHeight = 20.sp * scale,
             color = colors.fg,
             maxLines = 1,
         )
@@ -481,15 +692,30 @@ fun ThinkingDots(color: Color) {
     }
 }
 
-/** 麦克风圆钮（60dp）：Material Rounded Mic / MicOff，开/关淡入淡出切换。 */
+/** 麦克风圆钮（64dp）：白圆 + 黑实心麦克风（深色模式相反），静音时斜线划入。 */
+/**
+ * 底部悬浮圆钮：统一 64dp、投影 + 1dp 边框线（用户要求三个按钮样式一致）。
+ */
 @Composable
-private fun MicCircleButton(colors: VoiceCallColors, micOn: Boolean, onClick: () -> Unit) {
+private fun CallCircleButton(
+    background: Color,
+    borderColor: Color,
+    spotColor: Color = Color(0x33000000),
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
     Box(
         Modifier
-            .size(60.dp)
+            .size(64.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                ambientColor = Color(0x1F000000),
+                spotColor = spotColor,
+            )
             .clip(CircleShape)
-            .background(if (micOn) colors.activeBg else colors.panel)
-            .border(1.dp, if (micOn) colors.activeBorder else colors.border, CircleShape)
+            .background(background)
+            .border(1.dp, borderColor, CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -497,20 +723,85 @@ private fun MicCircleButton(colors: VoiceCallColors, micOn: Boolean, onClick: ()
             ),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.animation.Crossfade(
-            targetState = micOn,
-            animationSpec = tween(200),
-            label = "mic-icon",
-        ) { on ->
-            androidx.compose.material3.Icon(
-                imageVector = if (on) {
-                    androidx.compose.material.icons.Icons.Rounded.Mic
-                } else {
-                    androidx.compose.material.icons.Icons.Rounded.MicOff
-                },
-                contentDescription = if (on) "关闭麦克风" else "打开麦克风",
-                tint = if (on) colors.activeFg else colors.iconFg,
-                modifier = Modifier.size(26.dp),
+        content()
+    }
+}
+
+@Composable
+private fun MicCircleButton(
+    colors: VoiceCallColors,
+    micOn: Boolean,
+    light: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (light) Color.White else Color(0xFF1C1C1E)
+    val border = if (light) Color(0x1A000000) else Color(0x24FFFFFF)
+    val fg = if (micOn) {
+        if (light) Color(0xFF111114) else Color.White
+    } else {
+        if (light) Color(0xFF111114).copy(alpha = 0.45f) else Color.White.copy(alpha = 0.45f)
+    }
+    CallCircleButton(background = bg, borderColor = border, onClick = onClick) {
+        MicGlyph(
+            color = fg,
+            muted = !micOn,
+            modifier = Modifier.size(32.dp),
+        )
+    }
+}
+
+/**
+ * 自绘麦克风（设计文档 §2.3）：胶囊 + 弧形托架 + 短杆，1.8dp 圆头描边；
+ * 静音不是换图标，而是一条斜线从右下向左上「划入」（progress 0→1，220ms）。
+ */
+@Composable
+private fun MicGlyph(color: Color, muted: Boolean, modifier: Modifier = Modifier) {
+    val slash by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (muted) 1f else 0f,
+        animationSpec = tween(220),
+        label = "mic-slash",
+    )
+    Canvas(modifier) {
+        val w = size.width
+        val cx = w / 2f
+        val stroke = (w * 0.075f).coerceAtLeast(1.dp.toPx())
+        val round = androidx.compose.ui.graphics.StrokeCap.Round
+        // 上半：高瘦的实心胶囊（拉高但不变瘦）
+        val capW = w * 0.34f
+        val capH = w * 0.54f
+        val capTop = w * 0.13f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(cx - capW / 2f, capTop),
+            size = Size(capW, capH),
+            cornerRadius = CornerRadius(capW / 2f, capW / 2f),
+            style = androidx.compose.ui.graphics.drawscope.Fill,
+        )
+        // 下半：浅 U 弧托架（椭圆压扁 → 两端翘起、中间下沉，宽度大于胶囊「括住」它）
+        val cradleW = w * 0.62f
+        val cradleH = w * 0.26f
+        val cradleTop = capTop + capH * 0.74f
+        drawArc(
+            color = color,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(cx - cradleW / 2f, cradleTop),
+            size = Size(cradleW, cradleH),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = round),
+        )
+        // 静音斜线：左上 → 右下划入
+        if (slash > 0f) {
+            val start = Offset(w * 0.12f, w * 0.12f)
+            val end = Offset(w * 0.88f, w * 0.88f)
+            val dx = end.x - start.x
+            val dy = end.y - start.y
+            drawLine(
+                color = color,
+                start = start,
+                end = Offset(start.x + dx * slash, start.y + dy * slash),
+                strokeWidth = w * 0.07f,
+                cap = round,
             )
         }
     }
@@ -519,21 +810,15 @@ private fun MicCircleButton(colors: VoiceCallColors, micOn: Boolean, onClick: ()
 /** 挂断钮（68dp 红色，电话图标旋转 135°） */
 @Composable
 private fun HangupButton(onClose: () -> Unit) {
-    Box(
-        Modifier
-            .size(68.dp)
-            .clip(CircleShape)
-            .background(Color(0xFFE5484D))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClose,
-            ),
-        contentAlignment = Alignment.Center,
+    CallCircleButton(
+        background = Color(0xFFE5484D),
+        borderColor = Color(0x40FFFFFF),
+        spotColor = Color(0x40B32227),
+        onClick = onClose,
     ) {
         Icon(
             painter = DsIcons.phone,
-            contentDescription = "结束通话",
+            contentDescription = tr("结束通话"),
             modifier = Modifier
                 .size(26.dp)
                 .graphicsLayer { rotationZ = 135f },
@@ -544,21 +829,20 @@ private fun HangupButton(onClose: () -> Unit) {
 
 /** 文字模式钮（60dp，「字」） */
 @Composable
-private fun TextModeButton(colors: VoiceCallColors, on: Boolean, onClick: () -> Unit) {
+private fun TextModeButton(colors: VoiceCallColors, on: Boolean, light: Boolean, onClick: () -> Unit) {
     val scale = LocalFontScale.current
-    Box(
-        Modifier
-            .size(60.dp)
-            .clip(CircleShape)
-            .background(if (on) colors.activeBg else colors.panel)
-            .border(1.dp, if (on) colors.activeBorder else colors.border, CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+    val bg = when {
+        on && light -> Color(0xFFE8F0FF)
+        on -> Color(0xFF243B6B)
+        light -> Color.White
+        else -> Color(0xFF1C1C1E)
+    }
+    val border = when {
+        on -> colors.activeBorder
+        light -> Color(0x1A000000)
+        else -> Color(0x24FFFFFF)
+    }
+    CallCircleButton(background = bg, borderColor = border, onClick = onClick) {
         Text(
             "字",
             fontSize = 19.sp * scale,
@@ -621,7 +905,7 @@ fun VoiceScenarioSheet(
             .padding(horizontal = 20.dp, vertical = 20.dp),
     ) {
         Text(
-            "选择情景",
+            tr("选择情景"),
             fontSize = 16.sp * scale,
             fontWeight = FontWeight.SemiBold,
             lineHeight = 24.sp * scale,
@@ -694,7 +978,7 @@ fun VoiceSettingsSheet(
             .padding(horizontal = 20.dp, vertical = 20.dp),
     ) {
         Text(
-            "通话设置",
+            tr("通话设置"),
             fontSize = 16.sp * scale,
             fontWeight = FontWeight.SemiBold,
             lineHeight = 24.sp * scale,
@@ -704,7 +988,7 @@ fun VoiceSettingsSheet(
         )
         // 朗读音色
         Text(
-            "朗读音色",
+            tr("朗读音色"),
             fontSize = 12.sp * scale,
             lineHeight = 18.sp * scale,
             color = colors.muted,
@@ -713,14 +997,16 @@ fun VoiceSettingsSheet(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             VoiceOptionCard(
                 colors = colors,
-                name = "海星（女声）",
+                name = tr("海星（女声）"),
+                stella = true,
                 selected = voice == "stella",
                 onClick = { onVoiceChange("stella") },
                 modifier = Modifier.weight(1f),
             )
             VoiceOptionCard(
                 colors = colors,
-                name = "暗潮（男声）",
+                name = tr("暗潮（男声）"),
+                stella = false,
                 selected = voice == "tide",
                 onClick = { onVoiceChange("tide") },
                 modifier = Modifier.weight(1f),
@@ -734,7 +1020,7 @@ fun VoiceSettingsSheet(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                "智能搜索",
+                tr("智能搜索"),
                 fontSize = 12.sp * scale,
                 lineHeight = 18.sp * scale,
                 color = colors.muted,
@@ -742,7 +1028,7 @@ fun VoiceSettingsSheet(
             DSSwitch(on = searchEnabled && searchAvailable, onChange = { if (searchAvailable) onSearchChange(it) })
         }
         Text(
-            if (searchAvailable) "通话中按需联网（仅极速模式）" else "当前模式不支持联网搜索",
+            if (searchAvailable) tr("通话中按需联网（仅极速模式）") else tr("当前模式不支持联网搜索"),
             fontSize = 12.sp * scale,
             lineHeight = 18.sp * scale,
             color = colors.muted,
@@ -756,7 +1042,7 @@ fun VoiceSettingsSheet(
                 .background(colors.border),
         )
         Text(
-            "语音通话不启用深度思考，以降低延迟",
+            tr("语音通话不启用深度思考，以降低延迟"),
             fontSize = 12.sp * scale,
             lineHeight = 18.sp * scale,
             color = colors.muted,
@@ -769,6 +1055,7 @@ fun VoiceSettingsSheet(
 private fun VoiceOptionCard(
     colors: VoiceCallColors,
     name: String,
+    stella: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -793,7 +1080,7 @@ private fun VoiceOptionCard(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         VoiceCapsule(
-            stella = name.startsWith("海星"),
+            stella = stella,
             modifier = Modifier.size(width = 68.dp, height = 34.dp),
         )
         Text(

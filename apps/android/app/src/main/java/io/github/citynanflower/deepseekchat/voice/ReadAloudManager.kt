@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 /**
  * 朗读：同一时间只读一条回复（对齐 Web services/speech/readAloud.ts）。
@@ -131,12 +132,12 @@ class ReadAloudManager(private val client: DeepSeekClient) {
          * 400 表示这段正文服务端无法合成，与其余失败区分开。
          */
         fun describeError(error: Throwable): String = when {
-            error is ApiException && error.status == 400 -> "这条回答暂时无法朗读"
-            error is ApiException && error.status == 401 -> "API Key 无效，请检查后重试"
+            error is ApiException && error.status == 400 -> tr("这条回答暂时无法朗读")
+            error is ApiException && error.status == 401 -> tr("API Key 无效，请检查后重试")
             error is ApiException && error.message?.contains("Insufficient Balance", true) == true ->
-                "账户余额不足，请充值后重试"
-            error is ApiException && error.status == 429 -> "请求过于频繁，请稍后再试"
-            else -> "朗读失败，请稍后再试"
+                tr("账户余额不足，请充值后重试")
+            error is ApiException && error.status == 429 -> tr("请求过于频繁，请稍后再试")
+            else -> tr("朗读失败，请稍后再试")
         }
     }
 }
