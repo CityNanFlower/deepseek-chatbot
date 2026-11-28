@@ -1,5 +1,6 @@
-# 任务看板（P0 链）
+# 任务看板（P0 链）· 已归档
 
+> **本看板为历史 Web P0 记录，2026-11-29 起不再维护。** 当前发版状态见 `README.md`、`AGENTS.md` 与 `docs/asset-provenance.md`。
 > 决策依据见 `docs/decisions.md`；改造点位表见 `docs/demo.md` §6；API 事实见 `docs/api.md`。
 > 状态：`pending` / `doing` / `done`。每完成一项勾一项并 commit。
 
