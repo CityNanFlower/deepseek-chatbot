@@ -374,7 +374,7 @@ fun HelpScreen(onClose: () -> Unit) {
                     )
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(tr("DeepSeek ChatBot 帮助中心"), fontSize = (16 * hscale).sp, lineHeight = (24 * hscale).sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+                        Text(tr("ChatBot for DeepSeek 帮助中心"), fontSize = (16 * hscale).sp, lineHeight = (24 * hscale).sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
                         Text(
                             tr("按产品特性整理；找不到答案可提交反馈"),
                             fontSize = (13 * hscale).sp,
@@ -519,7 +519,7 @@ fun HelpScreen(onClose: () -> Unit) {
                             modifier = Modifier.clickable {
                                 clipboard.setText(
                                     AnnotatedString(
-                                        "App: DeepSeek ChatBot Android 0.1.1\n" +
+                                        "App: ChatBot for DeepSeek Android ${io.github.citynanflower.deepseekchat.BuildConfig.VERSION_NAME}\n" +
                                             "System: Android ${android.os.Build.VERSION.RELEASE}\n" +
                                             "Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
                                     )

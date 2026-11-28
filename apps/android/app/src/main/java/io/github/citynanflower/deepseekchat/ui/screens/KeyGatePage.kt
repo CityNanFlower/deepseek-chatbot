@@ -89,7 +89,7 @@ fun KeyGatePage(
                 WhaleMark(size = 56.dp)
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "DeepSeek ChatBot",
+                    "ChatBot for DeepSeek",
                     fontSize = (30 * scale).sp,
                     lineHeight = (38 * scale).sp,
                     fontWeight = FontWeight.Bold,
@@ -283,7 +283,7 @@ fun OnboardingPage(onStart: () -> Unit) {
             WhaleMark(size = 56.dp)
             Spacer(Modifier.height(28.dp))
             Text(
-                tr("欢迎使用 DeepSeek ChatBot"),
+                tr("欢迎使用 ChatBot for DeepSeek"),
                 fontSize = (28 * scale).sp,
                 lineHeight = (36 * scale).sp,
                 fontWeight = FontWeight.Bold,

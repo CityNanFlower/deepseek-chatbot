@@ -96,7 +96,7 @@ const drawBrand = (ctx: CanvasRenderingContext2D) => {
   ctx.fillStyle = BRAND
   ctx.font = `600 26px ${FONT}`
   ctx.textBaseline = 'middle'
-  ctx.fillText('DeepSeek ChatBot', PAD + 56, PAD + 22)
+  ctx.fillText('ChatBot for DeepSeek', PAD + 56, PAD + 22)
   ctx.textBaseline = 'top'
 }
 

@@ -111,7 +111,7 @@ object ShareCardCompose {
             cleanOld(dir)
 
             val dateText = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
-            val safeTitle = title.ifBlank { tr("DeepSeek 对话") }
+            val safeTitle = title.ifBlank { tr("ChatBot 对话") }
             val probe = RenderProbe()
 
             fun setPage(
@@ -268,7 +268,7 @@ object ShareCardCompose {
                     ShareBrandMark()
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "DeepSeek ChatBot",
+                        "ChatBot for DeepSeek",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF4D6BFE),
@@ -341,7 +341,7 @@ object ShareCardCompose {
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        tr("由 DeepSeek ChatBot 生成 · 非官方客户端"),
+                        tr("由 ChatBot for DeepSeek 生成 · 非官方客户端"),
                         fontSize = 12.sp,
                         color = meta,
                         modifier = Modifier.weight(1f),

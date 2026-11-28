@@ -27,7 +27,7 @@ export const en = {
   back: 'Back',
   voiceCall: 'Voice call',
   voiceCallComingSoon: 'Voice call is coming soon.',
-  appName: 'DeepSeek ChatBot',
+  appName: 'ChatBot for DeepSeek',
   appNameShort: 'DeepSeek',
   searchConversations: 'Search conversations',
   searchConversationsSearching: 'Searching...',

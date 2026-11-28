@@ -141,12 +141,12 @@ fun VoiceCallScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
-            // ---------- 顶栏：通话时长 + 场景选择 + 设置（同一行，场景居中） ----------
-            Row(
+            // ---------- 顶栏：通话时长 + 场景选择 + 设置 ----------
+            // 场景选择固定在屏幕中线，不随时长文字宽度变化而漂移
+            Box(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     elapsedText,
@@ -155,14 +155,19 @@ fun VoiceCallScreen(
                     fontWeight = FontWeight.Medium,
                     color = colors.fg,
                     letterSpacing = 0.5.sp,
+                    modifier = Modifier.align(Alignment.CenterStart),
                 )
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    ScenarioPill(colors, state.scenario, onScenarioOpen)
-                }
+                ScenarioPill(
+                    colors,
+                    state.scenario,
+                    onScenarioOpen,
+                    modifier = Modifier.align(Alignment.Center),
+                )
                 CallIconButton(
                     colors,
                     icon = DsIcons.sliders,
                     contentDescription = tr("通话设置"),
+                    modifier = Modifier.align(Alignment.CenterEnd),
                     size = 44.dp,
                     iconSize = 18.dp,
                 ) { onSettingsOpen() }
@@ -626,10 +631,15 @@ private fun CallIconButton(
 }
 
 @Composable
-private fun ScenarioPill(colors: VoiceCallColors, scenario: VoiceScenario, onClick: () -> Unit) {
+private fun ScenarioPill(
+    colors: VoiceCallColors,
+    scenario: VoiceScenario,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val scale = LocalFontScale.current
     Row(
-        Modifier
+        modifier
             .height(44.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(colors.panel)

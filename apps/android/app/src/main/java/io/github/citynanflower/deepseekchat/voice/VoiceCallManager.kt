@@ -233,23 +233,27 @@ class VoiceCallManager(private val vm: ChatViewModel) {
         vm.notify(tr("麦克风启动失败，请检查权限或设备"))
     }
 
-    /** 麦克风开关：关闭时释放音轨；打开时重新获取 */
+    /** 麦克风开关：UI 立即切换，音频开关在 IO 线程完成；失败时回滚真实状态 */
     fun toggleMic() {
         val recorder = recorder ?: return
         haptics(HapticPattern.Select)
+        val target = !_state.value.micEnabled
+        // 先反馈，不等 AudioRecord 启停
+        patch {
+            it.copy(
+                micEnabled = target,
+                phase = when {
+                    !target -> if (assistantActive) it.phase else VoiceCallPhase.Idle
+                    assistantActive -> it.phase
+                    else -> VoiceCallPhase.Listening
+                },
+                level = if (target) it.level else 0f,
+            )
+        }
         scope.launch {
-            if (_state.value.micEnabled) {
-                withContext(Dispatchers.IO) { recorder.setEnabled(false) }
-                patch {
-                    it.copy(
-                        micEnabled = false,
-                        phase = if (assistantActive) it.phase else VoiceCallPhase.Idle,
-                        level = 0f,
-                    )
-                }
-            } else {
-                val enabled = withContext(Dispatchers.IO) { recorder.setEnabled(true) }
-                if (enabled) setThreshold(assistantActive)
+            val enabled = withContext(Dispatchers.IO) { recorder.setEnabled(target) }
+            if (enabled != target) {
+                // 启停失败：以真实状态回滚 UI
                 patch {
                     it.copy(
                         micEnabled = enabled,
@@ -260,6 +264,8 @@ class VoiceCallManager(private val vm: ChatViewModel) {
                         },
                     )
                 }
+            } else if (enabled) {
+                setThreshold(assistantActive)
             }
         }
     }

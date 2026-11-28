@@ -485,14 +485,13 @@ private fun SettingsRoot(
             onClick = { onOpen(SettingsPage.FontSize) },
             customIcon = { FontAAIcon() },
         )
-        NavRow(DsIcons.offWand, io.github.citynanflower.deepseekchat.ui.i18n.tr("个性化"), iconSize = 20.dp) { onOpen(SettingsPage.Personalize) }
-        NavRow(DsIcons.locationPin, io.github.citynanflower.deepseekchat.ui.i18n.tr("位置信息"), state.settings.location ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("未设置"), iconSize = 17.dp) { sheet = "location" }
+        NavRow(DsIcons.offWand, io.github.citynanflower.deepseekchat.ui.i18n.tr("个性化")) { onOpen(SettingsPage.Personalize) }
+        NavRow(DsIcons.locationPin, io.github.citynanflower.deepseekchat.ui.i18n.tr("位置信息"), state.settings.location ?: io.github.citynanflower.deepseekchat.ui.i18n.tr("未设置")) { sheet = "location" }
         SwitchRow(
             io.github.citynanflower.deepseekchat.ui.i18n.tr("震动反馈"),
             state.settings.haptics,
             vm::setHaptics,
             icon = DsIcons.vibrate,
-            iconSize = 19.dp,
             hapticEnabled = false,
         )
     }
@@ -509,13 +508,13 @@ private fun SettingsRoot(
 
     GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("开发者工具", en = "Developer"))
     SettingsCard {
-        NavRow(DsIcons.sliders, io.github.citynanflower.deepseekchat.ui.i18n.tr("上下文与记忆"), iconSize = 21.dp) { onOpen(SettingsPage.Context) }
+        NavRow(DsIcons.sliders, io.github.citynanflower.deepseekchat.ui.i18n.tr("上下文与记忆")) { onOpen(SettingsPage.Context) }
     }
 
     GroupLabel(io.github.citynanflower.deepseekchat.ui.i18n.tr("关于"))
     SettingsCard {
         NavRow(DsIcons.offInfo, io.github.citynanflower.deepseekchat.ui.i18n.tr("检查更新"), "$APP_VERSION($APP_VERSION_CODE)") { onCheckUpdate() }
-        NavRow(DsIcons.offListPen, io.github.citynanflower.deepseekchat.ui.i18n.tr("服务协议")) { onOpen(SettingsPage.Agreement) }
+        NavRow(DsIcons.agreement, io.github.citynanflower.deepseekchat.ui.i18n.tr("服务协议")) { onOpen(SettingsPage.Agreement) }
     }
 
     // 帮助与反馈：独立部分（不属于账户/应用/关于）
@@ -3075,8 +3074,8 @@ private fun NavRow(
     external: Boolean = false,
     showChevron: Boolean = true,
     customIcon: (@Composable () -> Unit)? = null,
-    /** 官方 24dp regular 系列用 24；16/20dp outline 系列保持 20（避免放大后视觉过重） */
-    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
+    /** 设置页统一光学尺寸：以「朗读音色」为基准 18dp，全部行同一中线/左右边界 */
+    iconSize: androidx.compose.ui.unit.Dp = 18.dp,
     onClick: () -> Unit,
 ) {
     val colors = LocalDeepSeekColors.current
@@ -3155,7 +3154,7 @@ private fun SwitchRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     icon: androidx.compose.ui.graphics.painter.Painter? = null,
-    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 18.dp,
     hapticEnabled: Boolean = true,
 ) {
     val colors = LocalDeepSeekColors.current

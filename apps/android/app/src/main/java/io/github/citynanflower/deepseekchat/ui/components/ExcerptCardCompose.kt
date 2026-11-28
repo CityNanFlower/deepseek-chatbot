@@ -161,7 +161,7 @@ object ExcerptCardCompose {
                 CompositionLocalProvider(LocalDensity provides Density(RENDER_DENSITY)) {
                     DeepSeekTheme(darkTheme = false, fontScale = 1f, iconScale = 1f) {
                         ExcerptCard(
-                            title = title.ifBlank { tr("DeepSeek 对话") },
+                            title = title.ifBlank { tr("ChatBot 对话") },
                             window = window,
                             date = date,
                         )
@@ -208,7 +208,7 @@ object ExcerptCardCompose {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ShareBrandMark()
                 Spacer(Modifier.width(8.dp))
-                Text("DeepSeek ChatBot", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(BRAND))
+                Text("ChatBot for DeepSeek", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(BRAND))
             }
             Spacer(Modifier.height(12.dp))
             Text(
