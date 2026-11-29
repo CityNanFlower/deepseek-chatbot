@@ -27,6 +27,27 @@
 
 Web 以桌面/平板为主；手机浏览器支持文字聊天、历史、导入导出和分享，不提供实时语音通话。
 
+## 界面
+
+### Web
+
+![对话界面](docs/screenshots/readme-chat.png)
+
+*对话、深度思考和分支操作（演示数据）。*
+
+![上下文与记忆](docs/screenshots/readme-context.png)
+
+*上下文与记忆：按会话查看用量，切换预算档位。*
+
+### Android
+
+<p align="center">
+  <img src="docs/screenshots/readme-android-list.png" alt="Android 对话列表" width="320">
+  <img src="docs/screenshots/readme-android.png" alt="Android 对话界面" width="320">
+</p>
+
+*对话列表包含中英文演示标题；对话页展示上下文状态卡。*
+
 ## 开始使用
 
 1. 在 [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) 创建 API Key。

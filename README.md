@@ -27,6 +27,27 @@ Bring your own API key (BYOK). The app does not create accounts, proxy requests,
 
 The web build is desktop/tablet-first. Mobile browsers support text chat, history, import/export and sharing; voice calls are Android-only.
 
+## Screenshots
+
+### Web
+
+![Chat interface](docs/screenshots/readme-chat.png)
+
+*Chat, reasoning and branch actions, with demo data.*
+
+![Context manager](docs/screenshots/readme-context.png)
+
+*Context manager: per-chat usage and budget profiles.*
+
+### Android
+
+<p align="center">
+  <img src="docs/screenshots/readme-android-list.png" alt="Android conversation list" width="320">
+  <img src="docs/screenshots/readme-android.png" alt="Android chat" width="320">
+</p>
+
+*Conversation list with Chinese and English demo titles; chat with context cards.*
+
 ## Getting started
 
 1. Create an API key at [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys).

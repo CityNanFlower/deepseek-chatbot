@@ -49,12 +49,12 @@
 | 官方 ZIP → Web/App | 完整导入；扩展缺省（极速/无记忆） |
 | Web/App → 官方 chat-demo | v3 导入成功；扩展被忽略；标题/分支/片段/图片保留 |
 | Web ↔ App | 标题/分支/模式/预设/体裁/温度/记忆/置顶/图片/工具片段不丢 |
-| 官方 ZIP / Web/App → DSH | 启用实验性「DeepSeek 会话导入」插件后可导入；按索引取最近 N 个会话，只保留 `current_message_id` 分支；扩展被忽略 |
+| 官方 ZIP / Web/App → DSH | 启用实验性「DeepSeek 会话导入」插件后可导入；按索引取最近 N 个会话，只保留 `current_message_id` 分支；扩展被忽略；已实测导入成功 |
 | DSH → Web/App | **DSH 没有 Portable v3 导出，不能作为源** |
 | 旧 v4 → Web/App | 兼容读取顶层扩展 |
 | 官方消费端 App/网页 | **无导入入口，无法作为目标** |
 
-> DSH 指 `deepseek-ai/deepseek-harness`，导入能力来自实验性的 `deepseek-chat-import` 插件：只认 `export_format_version: 3`，默认最多导入索引里最近的 1000 个会话；非图片附件会变成合成文件卡片，`TIP`/`CONTENT_RISK`/`TOOL_FIND`/`PARTIAL_FILE_READ` 片段被丢弃，命中内容过滤的消息会整轮跳过。它忽略 `x_deepseek_chatbot`，也不提供 Portable v3 导出。
+> DSH 指 `deepseek-ai/deepseek-harness`，导入能力来自实验性的 `deepseek-chat-import` 插件：只认 `export_format_version: 3`，默认最多导入索引里最近的 1000 个会话；非图片附件会变成合成文件卡片，`TIP`/`CONTENT_RISK`/`TOOL_FIND`/`PARTIAL_FILE_READ` 片段被丢弃，命中内容过滤的消息会整轮跳过。它忽略 `x_deepseek_chatbot`，也不提供 Portable v3 导出。维护者已实测导入成功；上述限制仍以 DSH 当前实验插件为准。
 
 ## 5. 错误处理
 
