@@ -29,7 +29,7 @@ body:
     id: device
     attributes:
       label: 设备 / 系统
-      placeholder: "华为 Pixel 8 / EMUI 14；或 Chrome 131 / Windows 11"
+      placeholder: "e.g. Pixel 8 / Android 14; Chrome 131 / Windows 11"
     validations:
       required: true
   - type: textarea
