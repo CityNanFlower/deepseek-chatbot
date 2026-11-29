@@ -2,13 +2,23 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /** 窄于 768px 按移动端布局 */
 const query = window.matchMedia('not all and (min-width: 768px)')
+/** 窄于 1024px 使用紧凑布局（设置页横向 tab） */
+const compactQuery = window.matchMedia('not all and (min-width: 1024px)')
 
 const subscribe = (onChange: () => void) => {
   query.addEventListener('change', onChange)
   return () => query.removeEventListener('change', onChange)
 }
 
+const subscribeCompact = (onChange: () => void) => {
+  compactQuery.addEventListener('change', onChange)
+  return () => compactQuery.removeEventListener('change', onChange)
+}
+
 export const useIsMobile = () => useSyncExternalStore(subscribe, () => query.matches)
+
+export const useIsCompact = () =>
+  useSyncExternalStore(subscribeCompact, () => compactQuery.matches)
 
 const preventPageScroll = (event: TouchEvent) => {
   if (event.touches.length !== 1) {

@@ -5,9 +5,10 @@ export type { TtsVoice }
 import { normalizeLocation, type UserLocation } from './location.js'
 import { isCreateModelTier, isModeId, type CreateModelTier, type ModeId } from '../modes/modes.js'
 import {
-  DEFAULT_CONTEXT_BUDGET,
-  isContextBudgetId,
-  type ContextBudgetId,
+  DEFAULT_CONTEXT_BUDGET_CUSTOM_K,
+  DEFAULT_CONTEXT_BUDGET_SETTING,
+  isContextBudgetSetting,
+  type ContextBudgetSetting,
 } from '../context/profiles.js'
 
 export type Locale = 'zh-CN' | 'en-US'
@@ -25,7 +26,6 @@ type Settings = {
   themePreference: ThemePreference
   location: UserLocation | null
   ttsVoice: TtsVoice
-  autoReadAloud: boolean
   thinking: boolean
   search: boolean
   siderCollapsed: boolean
@@ -45,12 +45,12 @@ type Settings = {
   createModelTier: CreateModelTier
   /** 移动端震动反馈（操作/状态提示时轻微振动）；默认开启 */
   haptics: boolean
-  /** 上下文预算档位：保守 32K/10 轮、日常 64K/20 轮、大窗口 128K/30 轮 */
-  contextBudget: ContextBudgetId
+  /** 上下文预算：跟随模式（默认）/ 固定 32/64/128/256K / 自定义 */
+  contextBudget: ContextBudgetSetting
+  /** 自定义预算 K tokens（16–512） */
+  contextBudgetCustomK: number
   /** 上下文与记忆总开关：关闭后不做预算裁剪/记忆注入，也不显示 token 信息 */
   contextManagerEnabled: boolean
-  /** 自动整理长期记忆：上下文被裁剪或接近阈值时，回答完成后自动摘要（产生额外 token） */
-  autoMemory: boolean
   /** 未成年人模式：按出生年月验证后开启/关闭（仅本机保存） */
   minorMode: boolean
 }
@@ -61,7 +61,6 @@ const KEYS = {
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
   ttsVoice: 'chat-demo:tts-voice',
-  autoReadAloud: 'chat-demo:auto-read-aloud',
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
@@ -76,8 +75,8 @@ const KEYS = {
   haptics: 'chat-demo:haptics',
   minorMode: 'chat-demo:minor-mode',
   contextBudget: 'chat-demo:context-budget',
+  contextBudgetCustomK: 'chat-demo:context-budget-custom-k',
   contextManagerEnabled: 'chat-demo:context-manager-enabled',
-  autoMemory: 'chat-demo:auto-memory',
 } as const
 
 const read = (key: string) => {
@@ -166,10 +165,17 @@ const initialCreateModelTier = (): CreateModelTier => {
   return isCreateModelTier(saved) ? saved : 'flash'
 }
 
-/** 未保存过时上下文预算默认日常档 */
-const initialContextBudget = (): ContextBudgetId => {
+/** 未保存过时上下文预算默认跟随模式（极速 128K、专家/创作 256K） */
+const initialContextBudget = (): ContextBudgetSetting => {
   const saved = read(KEYS.contextBudget)
-  return isContextBudgetId(saved) ? saved : DEFAULT_CONTEXT_BUDGET
+  return isContextBudgetSetting(saved) ? saved : DEFAULT_CONTEXT_BUDGET_SETTING
+}
+
+const initialContextBudgetCustomK = (): number => {
+  const saved = Number(read(KEYS.contextBudgetCustomK))
+  return Number.isFinite(saved) && saved >= 16 && saved <= 512
+    ? Math.round(saved)
+    : DEFAULT_CONTEXT_BUDGET_CUSTOM_K
 }
 
 export const useSettings = create<Settings>(() => ({
@@ -178,7 +184,6 @@ export const useSettings = create<Settings>(() => ({
   location: initialLocation(),
   themePreference: initialThemePreference(),
   ttsVoice: initialTtsVoice(),
-  autoReadAloud: read(KEYS.autoReadAloud) === 'true',
   thinking: read(KEYS.thinking) === 'true',
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
@@ -193,12 +198,11 @@ export const useSettings = create<Settings>(() => ({
   showModeSelector: read(KEYS.showModeSelector) !== 'false',
   // 震动反馈默认开启（仅移动端有实际效果）
   haptics: read(KEYS.haptics) !== 'false',
-  // 上下文预算默认日常档（64K / 20 轮）
+  // 上下文预算默认跟随模式（极速 128K、专家/创作 256K）
   contextBudget: initialContextBudget(),
+  contextBudgetCustomK: initialContextBudgetCustomK(),
   // 上下文与记忆默认关闭：开启后才显示 token 消耗、做预算裁剪与记忆注入
   contextManagerEnabled: read(KEYS.contextManagerEnabled) === 'true',
-  // 自动整理记忆默认关闭（会产生额外 token 消耗）
-  autoMemory: read(KEYS.autoMemory) === 'true',
   minorMode: read(KEYS.minorMode) === 'true',
 }))
 
@@ -223,10 +227,6 @@ export const setTtsVoice = (ttsVoice: TtsVoice) => {
   useSettings.setState({ ttsVoice })
 }
 
-export const setAutoReadAloud = (autoReadAloud: boolean) => {
-  write(KEYS.autoReadAloud, String(autoReadAloud))
-  useSettings.setState({ autoReadAloud })
-}
 
 export const setApiKey = (apiKey: string | null) => {
   write(KEYS.apiKey, apiKey)
@@ -299,17 +299,18 @@ export const setHaptics = (value: boolean) => {
   useSettings.setState({ haptics: value })
 }
 
-export const setContextBudget = (value: ContextBudgetId) => {
+export const setContextBudget = (value: ContextBudgetSetting) => {
   write(KEYS.contextBudget, value)
   useSettings.setState({ contextBudget: value })
+}
+
+export const setContextBudgetCustomK = (value: number) => {
+  const k = Math.min(512, Math.max(16, Math.round(value)))
+  write(KEYS.contextBudgetCustomK, String(k))
+  useSettings.setState({ contextBudgetCustomK: k })
 }
 
 export const setContextManagerEnabled = (value: boolean) => {
   write(KEYS.contextManagerEnabled, String(value))
   useSettings.setState({ contextManagerEnabled: value })
-}
-
-export const setAutoMemory = (value: boolean) => {
-  write(KEYS.autoMemory, String(value))
-  useSettings.setState({ autoMemory: value })
 }

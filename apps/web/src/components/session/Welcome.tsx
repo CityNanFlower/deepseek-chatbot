@@ -6,12 +6,13 @@ import { useChatStore } from '../../services/chat/store.js'
 import { useSettings } from '../../services/settings.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
 import { CreateToolbar } from '../chatInput/CreateToolbar.js'
+import { WhaleMark } from '../brand/WhaleMark.js'
 import { ModeCapsule } from './ModeCapsule.js'
 import { MobileHeader } from './MobileHeader.js'
 import styles from './Welcome.module.css'
 
 /**
- * 新对话：官方版式 = 鲸鱼 + 问候语同一行，问候行位于视口 32.2% 处；
+ * 新对话：鲸鱼在上、问候语在下（与 Android 欢迎页一致）；
  * 开启模式选择时胶囊补在问候语与输入卡之间（官方视觉节奏），输入卡随模式/档位切换能力。
  */
 export const Welcome = () => {
@@ -39,7 +40,8 @@ export const Welcome = () => {
       <div className={styles.welcome}>
         <div className={styles.hero}>
           <div className={styles.greetingRow}>
-            <img className={styles.whale} src="/brand/deepseek-whale.svg" alt="" aria-hidden />
+            {/* 自有鲸尾标识（MIT），不再使用官方 wordmark/鲸鱼图 */}
+            <WhaleMark size={isMobile ? 52 : 56} />
             <div className={styles.greeting}>{t(greetingKey)}</div>
           </div>
           {/* 模式选择紧跟欢迎语（移动端不跟输入框一起吸底） */}
@@ -50,7 +52,7 @@ export const Welcome = () => {
           ) : null}
         </div>
         <div className={styles.inputArea}>
-          {/* 创作工具条悬浮在输入卡上方，不占用布局空间：切换模式时欢迎语与模式选择不被顶起 */}
+          {/* 创作工具条占用正常布局：悬浮会盖住上方的模式胶囊 */}
           {modeId === 'create' ? (
             <div className={styles.createToolbarSlot}>
               <CreateToolbar sessionId={null} />

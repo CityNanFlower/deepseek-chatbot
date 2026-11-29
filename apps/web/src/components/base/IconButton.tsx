@@ -14,6 +14,7 @@ export const IconButton = ({
   tooltip,
   tooltipPlacement,
   className,
+  iconClassName,
   ...props
 }: {
   icon: ReactNode
@@ -21,6 +22,8 @@ export const IconButton = ({
   tone?: 'tertiary' | 'primary'
   tooltip?: string
   tooltipPlacement?: TooltipPlacement
+  /** 图标内层样式（用于光学尺寸微调，不影响按钮热区） */
+  iconClassName?: string
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'>) => {
   const button = (
     <button
@@ -29,7 +32,7 @@ export const IconButton = ({
       aria-label={tooltip}
       {...props}
     >
-      <span className={styles.iconWrap}>{icon}</span>
+      <span className={clsx(styles.iconWrap, iconClassName)}>{icon}</span>
     </button>
   )
   return tooltip ? (

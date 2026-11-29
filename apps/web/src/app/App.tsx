@@ -19,13 +19,12 @@ import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
 import { ensureApiKey } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
-import { ShareSelect } from '../components/share/ShareSelect.js'
+import { HelpPage } from '../components/help/HelpPage.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
-import '../services/speech/autoReadAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { usePresence } from '../components/base/usePresence.js'
 import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
@@ -174,7 +173,7 @@ export const App = () => {
         <SearchPanel />
       </div>
       <SettingsDialog />
-      <ShareSelect />
+      <HelpPage />
       <Toast />
     </>
   )

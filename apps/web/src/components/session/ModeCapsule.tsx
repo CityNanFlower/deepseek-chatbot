@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import type { ReactElement } from 'react'
-import { useTranslate, type TranslationKey } from '../../i18n/index.js'
+import { effectiveLocale, useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { CAPSULE_MODE_ORDER, type ModeId } from '../../modes/modes.js'
 import { setWelcomeMode, useWelcomeMode } from '../../modes/welcomeMode.js'
 import { haptic } from '../../services/haptics.js'
@@ -20,6 +20,13 @@ const MODE_FULL_KEYS: Record<ModeId, TranslationKey> = {
   expert: 'modeExpertFull',
   chat: 'modeChatFull',
   create: 'modeCreateFull',
+}
+
+/** 英文用短名，避免三张卡在窄屏互相遮挡 */
+const MODE_SHORT_KEYS: Record<ModeId, TranslationKey> = {
+  expert: 'modeExpertName',
+  chat: 'modeChatName',
+  create: 'modeCreateName',
 }
 
 /**
@@ -47,6 +54,8 @@ export const ModeCapsule = () => {
   const t = useTranslate()
   const showSelector = useSettings((state) => state.showModeSelector)
   const modeId = useWelcomeMode((state) => state.modeId)
+  const english = effectiveLocale(useSettings((state) => state.locale)) !== 'zh-CN'
+  const labelKeys = english ? MODE_SHORT_KEYS : MODE_FULL_KEYS
 
   if (!showSelector) {
     return null
@@ -77,7 +86,7 @@ export const ModeCapsule = () => {
               }}
             >
               <span className={styles.icon}>{MODE_ICONS[id]}</span>
-              <span className={styles.label}>{t(MODE_FULL_KEYS[id])}</span>
+              <span className={styles.label}>{t(labelKeys[id])}</span>
             </button>
           )
         })}

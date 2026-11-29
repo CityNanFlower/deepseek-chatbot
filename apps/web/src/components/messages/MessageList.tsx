@@ -51,7 +51,7 @@ export const MessageList = ({
 }) => {
   const isMobile = useIsMobile()
   const t = useTranslate()
-  const selectMode = selecting && !isMobile
+  const selectMode = selecting
   const selected = useShareSelect((state) => state.selected)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -301,9 +301,9 @@ export const MessageList = ({
                 : messages.map((message, index) => renderMessage(message, index))}
             </div>
           </div>
-          <div ref={footerRef} className={styles.footerSlot}>
-            {footer}
-          </div>
+        </div>
+        <div ref={footerRef} className={styles.footerSlot}>
+          {footer}
         </div>
         {/* 回到底部：离开底部后浮出；流式中外圈为品牌色进度弧 */}
         {awayFromBottom ? (

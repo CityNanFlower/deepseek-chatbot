@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { createId } from '../../utils/id.js'
 import { analyzeSessionContext, planRequestContext } from '../../context/budget.js'
-import { getContextLimits } from '../../context/profiles.js'
 import { summarizeContext } from '../../context/summarize.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
@@ -920,14 +919,14 @@ export const setSessionMemory = (sessionId: string, memory: string | null) => {
 }
 
 /**
- * 自动整理记忆（个性化开关，默认关）：
- * 仅当上下文与记忆开启、历史开始被裁剪或接近压缩阈值时触发；
+ * 自动整理记忆（上下文与记忆开启后的固有行为）：
+ * 历史开始被裁剪或接近压缩阈值时触发；
  * 回答完成且流已释放后执行，同一会话同时只跑一个，5 分钟冷却、至少间隔 8 轮。
  * 失败静默，不打断对话。
  */
 const maybeAutoSummarize = (sessionId: string) => {
   const settings = useSettings.getState()
-  if (!settings.autoMemory || !settings.contextManagerEnabled) {
+  if (!settings.contextManagerEnabled) {
     return
   }
   if (
@@ -952,7 +951,7 @@ const maybeAutoSummarize = (sessionId: string) => {
   if (!apiKey) {
     return
   }
-  const usage = analyzeSessionContext(session, settings.contextBudget)
+  const usage = analyzeSessionContext(session, settings.contextBudget, settings.contextBudgetCustomK)
   const rounds = usage.plan.totalRounds
   const previous = autoMemoryState.get(sessionId)
   const now = Date.now()
@@ -1153,11 +1152,7 @@ const prepareFiles = async (sessionId: string, request: Request, signal: AbortSi
   }
 
   const pending = new Map<string, FileAttachment>()
-  const settings = useSettings.getState()
-  const allRounds = getContextRounds(request.history)
-  const rounds = settings.contextManagerEnabled
-    ? allRounds.slice(-getContextLimits(settings.contextBudget).recentRounds)
-    : allRounds
+  const rounds = getContextRounds(request.history)
   for (const [user] of rounds) {
     for (const file of user.files) {
       if (!file.serverId && !serverIds.has(file.id) && !pending.has(file.id)) {
@@ -1303,6 +1298,51 @@ const requestCreateTitle = async (sessionId: string, question: string) => {
 }
 
 /**
+ * 流式输出计时：相邻 content_block_delta 间隔 ≤2s 才计入活跃生成时间
+ * （与服务端工具往返/长停顿区分开，口径同 Android ReplyAccumulator）。
+ */
+type StreamTiming = {
+  firstDeltaAt: number | null
+  lastDeltaAt: number | null
+  genActiveMillis: number
+}
+
+const createStreamTiming = (): StreamTiming => ({
+  firstDeltaAt: null,
+  lastDeltaAt: null,
+  genActiveMillis: 0,
+})
+
+const noteOutputDelta = (timing: StreamTiming, at: number) => {
+  timing.firstDeltaAt ??= at
+  if (timing.lastDeltaAt !== null) {
+    const gap = at - timing.lastDeltaAt
+    if (gap >= 0 && gap <= 2000) {
+      timing.genActiveMillis += gap
+    }
+  }
+  timing.lastDeltaAt = at
+}
+
+/** 流结束时的纯生成耗时；续写段累加到已有值上。 */
+const applyNetGenMillis = (
+  reply: AssistantMessage,
+  timing: StreamTiming,
+  now: number
+): AssistantMessage => {
+  const current =
+    timing.genActiveMillis > 0
+      ? timing.genActiveMillis
+      : timing.firstDeltaAt === null
+        ? 0
+        : Math.max(0, now - timing.firstDeltaAt)
+  if (current <= 0) {
+    return reply
+  }
+  return { ...reply, netGenMillis: (reply.netGenMillis ?? 0) + current }
+}
+
+/**
  * 请求并消费流：先补齐附件的 serverId，再发请求；流式增量按动画帧刷新内存，完成、失败或停止后落盘。
  * 补传失败时回复记为 upload 错误，可重试。
  * 服务端判定 file_id 失效时重新补传后重发，退避重试且次数有上限，超过则按原始报错收尾。
@@ -1334,6 +1374,15 @@ const streamReply = async (
 
   try {
     for (let attempt = 0; ; attempt += 1) {
+      const timing = createStreamTiming()
+      /** 收尾统一写入本次尝试的纯生成耗时（续写会累加到已有值上） */
+      const finish = (
+        status: 'done' | 'stopped' | 'error',
+        error?: AssistantMessage['error']
+      ) => {
+        const at = Date.now()
+        reply = settleReply(applyNetGenMillis(reply, timing, at), status, at, error)
+      }
       /** 附件补齐前出错属于上传失败，请求还没有发出 */
       let preparing = true
       let receivedContent = false
@@ -1362,7 +1411,9 @@ const streamReply = async (
           ? planRequestContext(prepared.history, {
               system,
               model: requestModel,
-              budgetId: settings.contextBudget,
+              budgetSetting: settings.contextBudget,
+              modeId,
+              customK: settings.contextBudgetCustomK,
             })
           : undefined
         const messages = toRequestMessages(
@@ -1412,14 +1463,18 @@ const streamReply = async (
             updateSession(sessionId, (session) => (session.title ? session : { ...session, title }))
             titleRequests.delete(controller)
           }
-          reply = applyEvent(reply, event, Date.now(), blockIndexes)
+          const at = Date.now()
+          if (event.type === 'content_block_delta') {
+            noteOutputDelta(timing, at)
+          }
+          reply = applyEvent(reply, event, at, blockIndexes)
           if (document.visibilityState === 'hidden') {
             flush()
           } else {
             frame ||= requestAnimationFrame(flush)
           }
         }
-        reply = settleReply(reply, 'done', Date.now())
+        finish('done')
         // 创作模式：回答完成后另发独立标题请求（同流 title 会禁用采样参数，decisions §2）。
         if (modeId === 'create' && !controller.signal.aborted) {
           void requestCreateTitle(sessionId, request.question.content)
@@ -1427,11 +1482,11 @@ const streamReply = async (
         break
       } catch (error) {
         if (controller.signal.aborted) {
-          reply = settleReply(reply, 'stopped', Date.now())
+          finish('stopped')
           break
         }
         if (preparing) {
-          reply = settleReply(reply, 'error', Date.now(), {
+          finish('error', {
             kind: 'upload',
             message: '',
             localMessage: describeUploadError(error),
@@ -1447,23 +1502,23 @@ const streamReply = async (
         ) {
           await waitForRetry(attempt, controller.signal)
           if (controller.signal.aborted) {
-            reply = settleReply(reply, 'stopped', Date.now())
+            finish('stopped')
             break
           }
           continue
         }
         if (error instanceof ApiError && error.kind === 'interrupted' && reply.stopReason) {
           // 已收到 message_delta 的结束原因，只是缺了结尾的 message_stop
-          reply = settleReply(reply, 'done', Date.now())
+          finish('done')
         } else if (error instanceof ApiError) {
-          reply = settleReply(reply, 'error', Date.now(), {
+          finish('error', {
             kind: error.kind,
             message: error.message,
             status: error.status,
             localMessage: error.localMessage,
           })
         } else {
-          reply = settleReply(reply, 'error', Date.now(), {
+          finish('error', {
             kind: 'protocol',
             message: error instanceof Error ? error.message : String(error),
           })

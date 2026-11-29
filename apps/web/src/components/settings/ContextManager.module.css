@@ -383,3 +383,121 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 上下文占用分类：两列明细，数值右对齐等宽 */
+.breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 20px;
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.breakdownRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--ds-fs-12);
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.breakdownValue {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-secondary);
+}
+
+@media not all and (min-width: 768px) {
+  .breakdown {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 预算档位列表（对齐 App：跟随/固定档/自定义） */
+.budgetList {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.budgetRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.budgetRow + .budgetRow {
+  box-shadow: inset 0 1px 0 var(--dsw-alias-border-l2-darkmode-thin);
+}
+
+.budgetRowOn {
+  background: transparent;
+}
+
+.budgetText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.budgetName {
+  font-size: var(--ds-fs-14);
+  line-height: 22px;
+}
+
+.budgetDesc {
+  font-size: var(--ds-fs-12);
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.budgetValue {
+  flex-shrink: 0;
+  font-size: var(--ds-fs-12);
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.budgetCheck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--dsw-alias-label-caption);
+  border-radius: 50%;
+}
+
+.budgetCheckOn {
+  border-color: transparent;
+  background: var(--dsw-alias-button-primary-fill);
+  box-shadow: inset 0 0 0 3px var(--dsw-alias-bg-base);
+}
+
+.budgetRange {
+  width: 100%;
+  margin-top: 14px;
+  accent-color: var(--dsw-alias-brand-primary);
+}

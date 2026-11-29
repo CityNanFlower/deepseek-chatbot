@@ -129,6 +129,15 @@
   color: var(--dsw-alias-brand-text);
 }
 
+/* 官方操作行图标光学统一：路径留白较多的图标略微放大，热区保持 28px 不变 */
+.iconOptical svg {
+  transform: scale(1.18);
+}
+
+.iconQuota svg {
+  transform: scale(1.35);
+}
+
 /* 上下文与记忆：动作行下方的 token 消耗（灰色小字；不挤占操作按钮） */
 .tokenRow {
   padding: 4px 6px 0;

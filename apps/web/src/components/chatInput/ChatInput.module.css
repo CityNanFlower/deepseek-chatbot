@@ -441,6 +441,12 @@
   color: var(--dsw-alias-brand-text);
 }
 
+/* 窄屏附件入口：图标与宽屏 16px 一致，避免 22px 显得过大 */
+.attachButton svg {
+  width: calc(16px * var(--ds-font-scale, 1));
+  height: calc(16px * var(--ds-font-scale, 1));
+}
+
 /* 附件面板：输入框下方的一片区域（无外卡片），内嵌最近图片与三张入口卡片 */
 /* 外层槽位用 grid 行高过渡，顶起 / 收回时布局高度平滑变化 */
 .attachSlot {

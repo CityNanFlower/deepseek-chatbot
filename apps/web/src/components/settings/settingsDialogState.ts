@@ -1,11 +1,17 @@
 import { create } from 'zustand'
 import { useSettings } from '../../services/settings.js'
 
-/** 设置弹窗的分组（桌面端）：通用设置 / 账号管理 / 数据管理 / 个性预设 / 开发工具 / 关于应用 */
-export type SettingsSection = 'general' | 'account' | 'data' | 'personalize' | 'developer' | 'about'
+/** 设置弹窗的分组：通用 / 账号 / 数据 / 服务协议 / 个性预设 / 开发工具 */
+export type SettingsSection =
+  | 'general'
+  | 'account'
+  | 'data'
+  | 'agreement'
+  | 'personalize'
+  | 'developer'
 
-/** 移动端可直接打开的二级页（目前只有上下文与记忆） */
-export type SettingsMobileSub = 'context' | null
+/** 移动端可直接打开的二级页 */
+export type SettingsMobileSub = 'context' | 'help' | null
 
 /** 默认选中分组：对齐官方 web 端落在「通用设置」 */
 export const defaultSettingsSection: SettingsSection = 'general'

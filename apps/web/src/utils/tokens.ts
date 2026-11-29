@@ -1,16 +1,25 @@
 import type { MessageUsage } from '../services/api/types.js'
 
-/** 紧凑数字：1,234 → 1.2K；41,500,000 → 41.5M；用于消息 token 与状态卡 */
+/**
+ * 紧凑数字（与 Android `formatTokens` 一致）：
+ * <1000 原样；K 整数优先、否则一位小数；K→M、M→B 在四舍五入进位前切换，
+ * 避免 999,950 显示成 1000.0K、999,995,000 显示成 1000.00M。
+ */
 export const formatCompactTokens = (value: number): string => {
   if (!Number.isFinite(value) || value <= 0) {
     return '0'
   }
-  const format = (scaled: number, digits: number) => scaled.toFixed(digits).replace(/\.0+$/, '')
-  if (value >= 1_000_000) {
-    return `${format(value / 1_000_000, value >= 10_000_000 ? 1 : 2)}M`
+  if (value >= 999_995_000) {
+    return `${(value / 1_000_000_000).toFixed(2)}B`
+  }
+  if (value >= 999_500) {
+    return `${(value / 1_000_000).toFixed(2)}M`
   }
   if (value >= 1_000) {
-    return `${format(value / 1_000, 1)}K`
+    const k = value / 1_000
+    return Math.abs(k - Math.round(k)) < 0.05
+      ? `${Math.round(k)}K`
+      : `${k.toFixed(1)}K`
   }
   return String(Math.round(value))
 }
