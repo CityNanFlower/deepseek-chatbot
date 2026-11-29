@@ -3,13 +3,13 @@
 > 基于 DeepSeek API 的本地优先客户端：**Web（桌面/平板浏览器）** + **Android 原生 App**。
 > 本项目与深度求索公司无关联；「DeepSeek」仅用于描述所连接的服务。BYOK：只使用你自己的 API Key，不代登录、不建号、不上传 Key。
 
-当前版本：**Android 0.1.0（versionCode 1）**。首个公开版本，后续创作/角色扮演能力会以 `0.2.0-alpha.x` / `0.2.0-rc.x` 迭代。
+当前版本：**Android 0.1.0（versionCode 1）**；**Web 0.1.0**。首个公开版本，后续创作/角色扮演能力会以 `0.2.0-alpha.x` / `0.2.0-rc.x` 迭代。
 
 ## 功能
 
 - **对话**：流式回答、思考模式、智能搜索、停止/重新生成、分支版本切换、Markdown/代码高亮/LaTeX。
 - **模式**：极速 / 专家 / 创作；创作模式支持预设、体裁与温度。
-- **上下文与记忆**：自动压缩（主开关固有）、结构化四节摘要（事实/偏好/待办/背景）、裁剪与预算、服务端实测用量锚点。
+- **上下文与记忆**：自动压缩（主开关固有）、结构化四节摘要（事实/偏好/待办/背景）、预算档位（跟随 / 32K / 64K / 128K / 256K / 自定义）、无轮数上限、服务端实测用量锚点。
 - **用量与成本**：按每条消息自己的模型计价；累计/本轮用量、TPS。
 - **附件**：图片（JPEG/PNG/GIF/WebP）、文档、拍照/相册；附件独立预算。
 - **分享**：长图、摘录卡、Markdown 导出。
@@ -40,7 +40,7 @@ docs/           设计/API/决策/任务/资产来源/原生方案
 cd apps/web
 pnpm install
 pnpm dev      # http://localhost:8090
-pnpm check    # type + lint
+pnpm check    # type + lint + i18n
 pnpm build
 ```
 
@@ -94,7 +94,7 @@ cd apps/android
 
 代码采用 **MIT**（Web 基础来自 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)，MIT）。第三方依赖见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
-**注意**：仓库中少量从官方 Android 客户端提取的动画/着色器/矢量资源**不在 MIT 授权范围内**，公开前按 [资产来源与开源合规清单](docs/asset-provenance.md) 处理。DeepSeek 名称与鲸鱼图形为 DeepSeek 品牌标识，本项目不声称获得其商标授权。
+**注意**：Android 端仍保留少量官方公开协议文本、13 个通用几何图标与鲸鱼品牌图形，**不在 MIT 授权范围内**；Web 已移除官方字标，改用自有 WhaleMark。公开前按 [资产来源与开源合规清单](docs/asset-provenance.md) 处理。DeepSeek 名称与鲸鱼图形为 DeepSeek 品牌标识，本项目不声称获得其商标授权。
 
 ## 免责声明
 
