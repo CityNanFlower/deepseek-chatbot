@@ -19,7 +19,7 @@ apps/android    Kotlin + Jetpack Compose
   app/          Activity、Compose UI、平台 API
   shared/       Portable 归档、API/SSE、上下文预算、模型、会话树
 contracts/      交换格式与 golden fixtures
-docs/           设计、API 事实、决策记录
+docs/           Portable v3 契约与资产来源
 ```
 
 可单测的纯逻辑放 `shared/`，平台 API 放 `app/`。页面状态留在对应页面附近；不要新增全局单例，也不要继续把职责塞进 `ChatViewModel`。

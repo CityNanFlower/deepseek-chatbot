@@ -19,7 +19,7 @@ apps/android    Kotlin + Jetpack Compose
   app/          Activity, Compose UI, platform APIs
   shared/       portable archive, API/SSE, context budget, models, session tree
 contracts/      exchange formats and golden fixtures
-docs/           design notes, API facts, decisions
+docs/           Portable v3 contract and asset provenance
 ```
 
 Put pure logic that can be unit-tested in `shared/`. Platform APIs belong in `app/`. Page-specific UI state stays near its screen; don't add new global singletons or pile more responsibilities into `ChatViewModel`.

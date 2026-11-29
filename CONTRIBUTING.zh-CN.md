@@ -5,6 +5,7 @@
 感谢你愿意改进 ChatBot for DeepSeek。这是一个非官方、BYOK 的开源客户端；提交前请先读：
 
 - [AGENTS.zh-CN.md](AGENTS.zh-CN.md)：工作纪律、代码规矩、构建与发版清单
+- [docs/archive-portable-v3.md](docs/archive-portable-v3.md)：Portable v3 归档契约与往返矩阵
 - [docs/asset-provenance.md](docs/asset-provenance.md)：资产来源与开源合规
 
 ## 环境
