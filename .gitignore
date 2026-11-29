@@ -24,20 +24,10 @@ secrets.properties
 .DS_Store
 Thumbs.db
 
-# 测试/截图临时产物
+# 过程截图与临时产物
 /tmp/
 *.log
 coverage/
-
-# 过程截图（正式文档图保留 voice-ink-* / voice-bg-*）
-docs/voice-shots/diag-*.png
-docs/voice-shots/highmeas-*.png
-docs/voice-shots/live-*.png
-docs/voice-shots/mem-test-*.png
-docs/voice-shots/perm-test-*.png
-docs/voice-shots/test-*.png
-docs/voice-shots/tps-*.png
-docs/voice-shots/ts-*.png
 
 # 官方 chat-demo 本地构建副本/压缩包（用于互操作测试，不入库）
 /chat-demo-v*/
@@ -56,9 +46,4 @@ apps/android/ui*.xml
 
 # 内部交接/私有记录（开源不入库）
 HANDOFF*.md
-
-# 内部工程手册（不公开）
-AGENTS.internal.md
-
-# 内部决策/研究记录（不公开）
-docs-internal/
+internal/
