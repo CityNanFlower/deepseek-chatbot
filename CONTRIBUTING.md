@@ -6,7 +6,7 @@ Thanks for taking the time to improve ChatBot for DeepSeek. This is an unofficia
 
 Before your first change, skim:
 
-- [AGENTS.md](AGENTS.md) — engineering rules, build/release checklist (Chinese)
+- [AGENTS.md](AGENTS.md) — engineering rules, build/release checklist
 - [docs/decisions.md](docs/decisions.md) — product decisions (Chinese)
 - [docs/asset-provenance.md](docs/asset-provenance.md) — asset licensing status (Chinese)
 
