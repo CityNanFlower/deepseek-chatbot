@@ -171,7 +171,7 @@ docs/          设计/API/决策/任务/原生方案/资产来源
 - **web.yml**：`pnpm install --frozen-lockfile && pnpm check && pnpm build`。
 - **i18n-check**：扫描 Kotlin 源码硬编码中文；`tr()` key 必须在 EN 词表命中（允许白名单）。
 - **secret-scan**：gitleaks；命中即失败。
-- **dependency**：Dependabot（gradle / npm / actions）+ 依赖版本月检。
+- **dependency**：暂不使用 Dependabot（避免自动 PR/分支噪音）；依赖版本按需手动升级，升级前跑完整构建。
 - 所有 action 固定到 commit SHA（与现有 `web-pages.yml` 一致）。
 
 ## 9. 工作流（每轮固定）
