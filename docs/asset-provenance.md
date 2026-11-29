@@ -1,6 +1,6 @@
 # 资产来源与开源合规清单
 
-> 状态：**内部审计（仓库暂不公开）**。本文件记录第三方/官方资产的来源、界面可见位置与处置状态。
+> 状态：**开源前审计（随仓库公开）**。本文件记录第三方/官方资产的来源、界面可见位置与处置状态。
 > 以下为工程审计判断，不构成法律意见。
 
 ## 1. 结论摘要
@@ -43,13 +43,20 @@
 
 - 共删除 **56 个文件**（50 个官方图标/位图 + 6 个 Lottie）；`DsIcons.kt` 中原官方属性已改为 MIT 图标或移除。
 
+### 2.4 Web 官方品牌资源
+
+| 原文件 | 原界面位置 | 处置 |
+|---|---|---|
+| `apps/web/public/brand/deepseek-whale.svg` | Web 欢迎页鲸鱼图 | **删除**；改用自有 `WhaleMark`（`components/brand/WhaleMark.tsx`，MIT 代码） |
+| `apps/web/public/brand/deepseek-wordmark.svg` | Web 侧边栏「deepseek」字标 | **删除**；侧边栏改为 `WhaleMark` + 两行文字「ChatBot / for DeepSeek」 |
+
 ## 3. 🟡 保留项（低风险 / 需说明）
 
 | 资产 | 界面位置 | 说明 |
 |---|---|---|
 | `ic_trash/pin/checklist/select_all/download/photo/camera/paperclip/plus/unpin/close/checked` 等 13 个通用图标 | 设置/附件/多选/来源面板 | 简单几何形状（删除、图钉、勾选、相机等），采用通用画法；未使用官方插画/品牌图形。若要求“零官方命名资源”，可后续逐个替换 |
 | `res/raw/agreement_user.txt` / `agreement_privacy.txt` | 设置→用户协议/隐私政策离线全文 | 官方公开协议文本；设置页右上角已提供「在浏览器中打开」官方链接。公开可读不等于授权转载，但风险低；保留并注明出处 |
-| `drawable/ic_whale*.xml`、`mipmap-*/ic_launcher*` | 欢迎页、Key 页、帮助页、分享卡、应用图标 | **版权**：自 MIT chat-demo 的鲸鱼资产拆分/描摹，可用；**商标**：鲸鱼尾巴仍是可识别品牌标识。保留免责声明；上架应用商店前建议评估换独立标识 |
+| `drawable/ic_whale*.xml`、`mipmap-*/ic_launcher*` | Android 欢迎页、Key 页、帮助页、分享卡、应用图标 | **版权**：自 MIT chat-demo 的鲸鱼资产拆分/描摹，可用；**商标**：鲸鱼尾巴仍是可识别品牌标识。Web 已改用自有 WhaleMark 且不再分发官方字标；Android 保留免责声明，上架应用商店前建议评估换独立标识 |
 | `drawable-nodpi/voice_ink_{stella,tide}_{main,deep,edge,flow}.png` | 语音通话流体球贴图 | 用户确认**自制**，无版权问题 |
 | `res/raw/tide_intro.wav` / `stella_intro.wav` | 设置→语音→音色试听 | 与 `apps/web/public/voice/*.wav` **sha256 完全一致**，来自 MIT chat-demo，可用 |
 | `drawable/ic_ds_*.xml`（87 个） | 全应用 UI 图标 | 由 `gen_icons.py` 从 `apps/web/src/components/base/icons.tsx`（MIT）生成；其中 3 个朗读喇叭/音波由 MIT `IconPlayMediaOutline16` 的三段 path 拆出，可用 |
@@ -78,6 +85,7 @@ CI 应保证：
 
 # 4) i18n
 python3 apps/android/tools/i18n_check.py
+node apps/web/tools/i18n_check.mjs
 ```
 
 ## 6. 参考
