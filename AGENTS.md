@@ -63,6 +63,6 @@ Put pure logic that can be unit-tested in `shared/`. Platform APIs belong in `ap
 
 - `main` should always build. Work on short branches: `feat/*`, `fix/*`, `chore/*`, `docs/*`.
 - One logical change per commit/PR. Mention what changed, why, and how it was verified.
-- Required checks for a PR: Android tests + debug build; web type/lint/i18n + build for web changes.
+- `main` is protected: i18n, secret scan and Web checks must pass; force pushes and deletions are blocked. Android tests + debug build are required when Android code changes.
 - Tag releases as `vX.Y.Z`; bump `versionCode` every release and never reuse it. Attach a signed APK to the GitHub Release.
 - Keep the R8 mapping file private; publish it separately only if you intentionally support symbolicating user crash reports.

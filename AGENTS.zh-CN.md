@@ -63,6 +63,6 @@ docs/           Portable v3 契约与资产来源
 
 - `main` 始终可构建。短分支：`feat/*`、`fix/*`、`chore/*`、`docs/*`。
 - 一个提交/PR 只做一件事；说明改了什么、为什么、怎么验证。
-- PR 必过 Android 测试 + debug 构建；Web 改动加 type/lint/i18n + build。
+- `main` 已保护：i18n、secret scan、Web 检查必过；禁止 force push 和删除。Android 代码变更必须过测试 + debug 构建。
 - 版本 tag 用 `vX.Y.Z`；每次发版递增 `versionCode`，不复用；GitHub Release 附签名 APK。
 - R8 mapping 私下留存，不要随仓库公开。
