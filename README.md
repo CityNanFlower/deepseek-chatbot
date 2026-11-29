@@ -42,11 +42,12 @@ The web build is desktop/tablet-first. Mobile browsers support text chat, histor
 ### Android
 
 <p align="center">
-  <img src="docs/screenshots/readme-android-list.png" alt="Android conversation list" width="320">
-  <img src="docs/screenshots/readme-android.png" alt="Android chat" width="320">
+  <img src="docs/screenshots/readme-android-list.png" alt="Android conversation list" width="280">
+  <img src="docs/screenshots/readme-android.png" alt="Android chat" width="280">
+  <img src="docs/screenshots/readme-android-context.png" alt="Android context and memory" width="280">
 </p>
 
-*Conversation list with Chinese and English demo titles; chat with context cards.*
+*Conversation list with Chinese and English demo titles; chat and the context/memory screen.*
 
 ## Getting started
 

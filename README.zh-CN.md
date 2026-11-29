@@ -42,11 +42,12 @@ Web 以桌面/平板为主；手机浏览器支持文字聊天、历史、导入
 ### Android
 
 <p align="center">
-  <img src="docs/screenshots/readme-android-list.png" alt="Android 对话列表" width="320">
-  <img src="docs/screenshots/readme-android.png" alt="Android 对话界面" width="320">
+  <img src="docs/screenshots/readme-android-list.png" alt="Android 对话列表" width="280">
+  <img src="docs/screenshots/readme-android.png" alt="Android 对话界面" width="280">
+  <img src="docs/screenshots/readme-android-context.png" alt="Android 上下文与记忆" width="280">
 </p>
 
-*对话列表包含中英文演示标题；对话页展示上下文状态卡。*
+*对话列表包含中英文演示标题；对话页与上下文/记忆页展示用量和预算。*
 
 ## 开始使用
 
