@@ -4,8 +4,8 @@
 
 ## Supported versions
 
-- Current release line: **0.1.x** (Android / Web).
-- Security fixes land in the latest release. Older versions are not guaranteed to receive backports.
+- Security fixes land in the latest stable release.
+- Older releases are not guaranteed to receive backports.
 
 ## Reporting a vulnerability
 

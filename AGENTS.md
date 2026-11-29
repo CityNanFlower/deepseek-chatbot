@@ -2,7 +2,7 @@
 
 **English** | [简体中文](AGENTS.zh-CN.md)
 
-This is a short guide for coding agents and contributors. It describes the rules that keep the two clients consistent. Product decisions live in [docs/decisions.md](docs/decisions.md); if this file and a decision record disagree, the decision record wins.
+This is a short guide for coding agents and contributors. It describes the rules that keep the two clients consistent. Internal design and decision notes are not published; this file is the public engineering reference.
 
 ## Product boundaries
 
