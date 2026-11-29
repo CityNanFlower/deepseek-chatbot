@@ -1,72 +1,74 @@
-# 隐私说明
+# Privacy
 
-生效日期：2026-11-29
+**English** | [简体中文](PRIVACY.zh-CN.md)
 
-「ChatBot for DeepSeek」（下称“本应用”）是非官方开源客户端。本说明解释本应用如何处理你的数据。
+Effective: 2026-11-29
 
-## 1. 我们不收集什么
+ChatBot for DeepSeek is an unofficial open-source client. This page explains what the app does with your data.
 
-- 开发者**不运营**任何用于收集用户数据的服务器。
-- 不包含第三方统计、广告、崩溃上报或用户画像 SDK。
-- 不收集设备标识、通讯录、位置、剪贴板或后台行为。
+## 1. What we don't collect
 
-## 2. 本机保存的数据
+- The maintainers do not run a server that collects user data.
+- There are no analytics, ads, crash-reporting or profiling SDKs.
+- No device identifiers, contacts, location history, clipboard contents or background activity are collected.
 
-以下数据默认只保存在你的设备上：
+## 2. Data kept on your device
 
-- 会话与消息、标题、分支、置顶状态；
-- 附件（图片、文档）；
-- 设置（模式、字体、语言、语音音色等）；
-- 长期记忆摘要、用量统计、整理事件记录；
-- API Key（Web 存 `localStorage`；Android 用 Keystore AES-256-GCM 加密后存独立文件）。
+By default, the following stays on your device:
 
-Android 的 Key 密文已从系统云备份与换机迁移中排除；卸载应用会清除本机数据，卸载前可用「导出全部会话」自行备份。
+- Conversations, titles, branches and pinned state
+- Attachments (images and documents)
+- Settings (mode, font, language, TTS voice, etc.)
+- Long-term memory summaries, usage totals and compaction events
+- API key (Web: `localStorage`; Android: encrypted with Android Keystore AES-256-GCM and stored in a separate file)
 
-## 3. 会发送给 DeepSeek API 的数据
+On Android the encrypted key file is excluded from cloud backup and device-to-device transfer. Uninstalling removes local data; export your conversations first if you want to keep them.
 
-只有在你主动使用相应功能时，以下内容才会发送到你配置的 DeepSeek API：
+## 3. Data sent to the DeepSeek API
 
-- 对话消息、系统提示、模式/预设参数；
-- 你附加并发送的图片/文档内容；
-- 智能搜索的查询词；
-- 语音输入时录制的音频（用于语音识别）；
-- 朗读时待合成的文本（用于语音合成）；
-- 账户余额查询所需的 API Key。
+Only when you actively use a feature, the following may be sent to the API you configured:
 
-这些数据由 DeepSeek 按其[隐私政策](https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html)与[服务条款](https://cdn.deepseek.com/policies/zh-CN/deepseek-terms-of-use.html)处理，本应用无法控制。请勿发送你不希望离开设备的敏感信息。
+- Messages, system prompts and mode/preset parameters
+- Images or documents you attach and send
+- Search queries
+- Recorded audio for speech recognition
+- Text for speech synthesis
+- Your API key when checking balance
 
-## 4. 权限说明（Android）
+DeepSeek processes this data under its [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) and [terms of use](https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html). This project cannot control that processing. Don't send information you don't want to leave your device.
 
-| 权限 | 用途 | 触发时机 |
+## 4. Android permissions
+
+| Permission | Purpose | When it is used |
 |---|---|---|
-| 麦克风 | 语音输入 / 实时语音通话 | 仅在你按住说话或进入语音通话时 |
-| 照片/媒体 | 选择图片作为附件 | 仅在打开相册选择时 |
-| 通知 | 语音通话前台服务提示 | 仅在通话进行时 |
-| 网络 | 访问 DeepSeek API / 检查更新 | 应用正常使用时 |
+| Microphone | Voice input / live voice calls | Only while holding to talk or in a call |
+| Photos/media | Attach images | Only when opening the picker |
+| Notifications | Foreground service notice for voice calls | Only during a call |
+| Network | DeepSeek API and update checks | Normal app use |
 
-拒绝权限不影响文字聊天；语音/图片相关功能会不可用。
+Denying a permission does not affect text chat; the related voice/image feature will be unavailable.
 
-## 5. 分享与导出
+## 5. Sharing and export
 
-- 分享长图/摘录卡在**本机**生成，不会上传。
-- 导出 ZIP 仅含会话与图片附件，不含 API Key、设置或非图片附件。
-- 若你主动把分享内容或导出文件发给第三方，请自行评估风险。
+- Share cards are rendered on your device and are not uploaded.
+- Exported ZIP archives contain conversations and image attachments only — no API key, settings or non-image attachments.
+- If you send a share card or export to a third party, that is your choice and your responsibility.
 
-## 6. 时区解析与检查更新
+## 6. Timezone lookup and update checks
 
-- **时区解析**：为让 `latest_reminder` 的日期/星期与服务端一致，应用可能依次请求 `ipapi.co`、`worldtimeapi.org`、`cloudflare.com`，仅获取出口 IP 所在时区。不会发送会话内容；结果仅进程内缓存，失败时回退设备时区。这些第三方会看到你的 IP，请知悉。
-- **检查更新**：请求 GitHub Releases API（`api.github.com`），仅用于获取版本号、更新说明与下载链接；不会发送会话、Key 或设备信息。
+- **Timezone:** to align `latest_reminder` dates with the server, the app may try `ipapi.co`, `worldtimeapi.org` and `cloudflare.com` in order, and only reads the timezone of your egress IP. No conversation content is sent. The result is cached in memory for the process and falls back to the device timezone on failure. These services will see your IP.
+- **Updates:** the app calls the GitHub Releases API (`api.github.com`) to read the latest version, release notes and download link. No conversations, keys or device identifiers are sent.
 
-## 7. 儿童与未成年模式
+## 7. Children and minor mode
 
-本应用不面向儿童单独收集数据。应用内「未成年模式」仅在本机调整对话行为与内容提示，不改变上述数据流。
+The app does not knowingly collect data from children. Android's optional Minor Mode only adjusts local behaviour and content hints; it does not change the data flows above.
 
-## 8. 数据删除
+## 8. Deleting data
 
-- 删除单个会话 / 清空全部会话：应用内操作。
-- 卸载应用：清除本机数据（系统备份除外）。
-- Web：清除站点数据 / `localStorage` 即可删除本机保存的 Key 与设置。
+- Delete one conversation or all conversations in the app.
+- Uninstalling the Android app clears local data (except system backups).
+- On the web, clear site data / `localStorage` to remove the stored key and settings.
 
-## 9. 变更与联系
+## 9. Changes and contact
 
-本说明更新会随仓库提交记录公开。隐私相关问题请通过 GitHub Issues 或 Security Advisories 联系维护者，勿公开粘贴 Key 或会话内容。
+Changes to this page appear in the repository history. For privacy questions, open a GitHub Issue or use Security Advisories. Never post your API key or full conversations publicly.

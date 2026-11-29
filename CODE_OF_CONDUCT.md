@@ -1,27 +1,29 @@
-# 行为准则
+# Code of Conduct
 
-本项目采用 [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) 的核心约定，适用于 Issue、PR、Discussions 及项目相关的公开/私下交流。
+**English** | [简体中文](CODE_OF_CONDUCT.zh-CN.md)
 
-## 我们期望
+This project follows the core rules of [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/). They apply to issues, pull requests, discussions, and any public or private project communication.
 
-- 尊重不同经验、背景与观点；对事不对人。
-- 提供可复现的信息，善意假设，允许别人说“我不知道”。
-- 接受建设性批评，也给出具体、可执行的建议。
-- 不公开他人的 API Key、会话内容、设备信息或私人通信。
+## Expected
 
-## 不可接受
+- Respect different levels of experience, backgrounds and opinions. Critique the work, not the person.
+- Provide reproducible information, assume good faith, and let people say "I don't know".
+- Accept constructive feedback and make suggestions specific and actionable.
+- Never publish someone else's API key, conversations, device information or private messages.
 
-- 人身攻击、侮辱、歧视、骚扰、威胁或持续打断。
-- 发布他人隐私信息（doxxing）或未经授权的私密内容。
-- 垃圾推广、恶意刷屏、故意提交破坏性代码。
-- 其他在专业协作环境中明显不当的行为。
+## Unacceptable
 
-## 执行
+- Personal attacks, insults, discrimination, harassment, threats or sustained disruption.
+- Doxxing or sharing private content without permission.
+- Spam, deliberate flooding, or intentionally destructive code changes.
+- Other behaviour that is clearly inappropriate in a professional setting.
 
-- 发现问题请通过 GitHub 私下联系维护者（不要公开争吵）。
-- 维护者可采取：提醒、删除内容、锁定讨论、拒绝 PR、临时或永久封禁。
-- 对处理结果有异议可私下申诉；维护者会尽量给出理由。
+## Enforcement
 
-## 归属
+- Report problems to the maintainers privately on GitHub; don't turn the issue thread into a fight.
+- Maintainers may warn, remove content, lock threads, reject a PR, or temporarily/permanently ban an account.
+- If you disagree with a decision, appeal privately. Maintainers will try to explain their reasoning.
 
-本准则改编自 Contributor Covenant 2.1，原文以 CC BY 4.0 授权。
+## Attribution
+
+Adapted from Contributor Covenant 2.1, licensed under CC BY 4.0.
