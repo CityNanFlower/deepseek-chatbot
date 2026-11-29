@@ -87,7 +87,11 @@ export const PresetManagerView = () => {
   const openEdit = (preset: Preset) =>
     setEditor({ mode: 'edit', id: preset.id, name: preset.name, system: preset.system })
   const openCopy = (preset: Preset) =>
-    setEditor({ mode: 'new', name: `${preset.name} 副本`, system: preset.system })
+    setEditor({
+      mode: 'new',
+      name: t('settingsPresetCopyName', { name: preset.name }),
+      system: preset.system,
+    })
 
   const cancelPress = () => {
     if (press.current) {

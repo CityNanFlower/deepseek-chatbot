@@ -9,7 +9,6 @@ import {
   IconShareOutline16,
   IconWarningOutline16,
 } from '../base/icons.js'
-import { useIsMobile } from '../../app/viewport.js'
 import { useSettings } from '../../services/settings.js'
 import { formatCompactTokens, usageInputTokens } from '../../utils/tokens.js'
 import { describeReply } from '../../services/chat/describe.js'
@@ -61,9 +60,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   selecting?: boolean
 }) {
   const t = useTranslate()
-  const isMobile = useIsMobile()
   const contextManagerEnabled = useSettings((state) => state.contextManagerEnabled)
-  const [tokenPeek, setTokenPeek] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
   const session = useChatStore((state) =>
@@ -83,7 +80,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const waiting = streaming && view.steps.length === 0 && !view.answer && !message.thinking
   const summaryEntry = `${message.id}-summary`
   const usage = message.usage
-  const showTokens = contextManagerEnabled && tokenPeek && usage
+  const showTokens = contextManagerEnabled && usage
   const tokenLabel = usage
     ? t('messageTokenUsage', {
         input: formatCompactTokens(usageInputTokens(usage)),
@@ -92,30 +89,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       })
     : ''
   return (
-    <div
-      className={styles.message}
-      data-message-id={message.id}
-      onMouseEnter={() => {
-        if (contextManagerEnabled && !isMobile) {
-          setTokenPeek(true)
-        }
-      }}
-      onMouseLeave={() => {
-        if (!isMobile) {
-          setTokenPeek(false)
-        }
-      }}
-      onClick={(event) => {
-        if (!contextManagerEnabled || !isMobile) {
-          return
-        }
-        const target = event.target
-        if (target instanceof Element && target.closest('button, a')) {
-          return
-        }
-        setTokenPeek((value) => !value)
-      }}
-    >
+    <div className={styles.message} data-message-id={message.id}>
       {refused ? null : (
         <ReplyArea
           message={message}
@@ -230,6 +204,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               />
               <IconButton
                 icon={<IconLikeOutline16 />}
+                iconClassName={styles.iconOptical}
                 tooltip={t('messageLike')}
                 tooltipPlacement="bottom"
                 aria-pressed={feedback === 'like'}
@@ -238,6 +213,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               />
               <IconButton
                 icon={<IconDislikeOutline16 />}
+                iconClassName={styles.iconOptical}
                 tooltip={t('messageDislike')}
                 tooltipPlacement="bottom"
                 aria-pressed={feedback === 'dislike'}
@@ -257,6 +233,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               ) : null}
               <IconButton
                 icon={<IconShareOutline16 />}
+                iconClassName={styles.iconOptical}
                 tooltip={t('share')}
                 tooltipPlacement="bottom"
                 disabled={refused || !responseText}
@@ -265,6 +242,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               {message.usage ? (
                 <IconButton
                   icon={<IconQuotaOutline16 />}
+                  iconClassName={styles.iconQuota}
                   tooltip={t('usageButton')}
                   tooltipPlacement="bottom"
                   onClick={() => setUsageOpen(true)}

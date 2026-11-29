@@ -5,11 +5,14 @@ import {
   IconCloseOutline16,
   IconDownloadOutline16,
   IconEllipsisOutline16,
+  IconHelpCircleOutline16,
   IconPanelLeftOutline16,
   IconChevronLeftOutline20,
+  IconSmartphoneOutline16,
   IconPinOutline16,
   IconSearchOutline16,
   IconSelectOutline16,
+  IconSettingsOutline16,
   IconUserOutline16,
   NewChatIcon,
 } from '../base/icons.js'
@@ -28,8 +31,11 @@ import type { SessionSummary } from '../../services/chat/types.js'
 import { downloadBlob } from '../../utils/download.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
+import { Menu } from '../base/Menu.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
+import { WhaleMark } from '../brand/WhaleMark.js'
+import { openHelpPage } from '../help/helpPageState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
@@ -42,6 +48,9 @@ import {
 } from './sessionSearchState.js'
 import { useSessionSearchHits } from './useSessionSearchHits.js'
 import styles from './Sider.module.css'
+
+/** 下载手机应用：Release 建立前会 404，建立后即指向最新 APK */
+const APP_DOWNLOAD_URL = 'https://github.com/citynanflower/deepseek-chatbot/releases/latest'
 
 /**
  * 展开的侧边栏：品牌区（logo + 短名 + 搜索/收起）、常驻新对话、按时间分组的会话列表、底部设置。
@@ -178,11 +187,13 @@ export const Sider = ({
               closeMobileSider()
             }}
           >
-            <img
-              className={styles.wordmark}
-              src="/brand/deepseek-wordmark.svg"
-              alt={t('appNameShort')}
-            />
+            <span className={styles.brandMark}>
+              <WhaleMark size={28} still />
+            </span>
+            <span className={styles.brandName}>
+              <span className={styles.brandNameMain}>ChatBot</span>
+              <span className={styles.brandNameSub}>for DeepSeek</span>
+            </span>
           </button>
           <span ref={searchAnchorRef} className={styles.searchAnchor}>
             <IconButton
@@ -321,27 +332,59 @@ export const Sider = ({
       </div>
       {searchPageOpen ? null : (
         <div className={styles.bottom}>
-          <button
-            type="button"
-            className={styles.userTab}
-            aria-label={t('settings')}
-            onClick={() => {
-              closeMobileSider()
-              openSettings('account')
-            }}
+          <Menu
+            anchorClassName={styles.userMenuAnchor}
+            options={[
+              {
+                key: 'download-app',
+                label: t('userMenuDownloadApp'),
+                icon: <IconSmartphoneOutline16 />,
+                onSelect: () =>
+                  window.open(APP_DOWNLOAD_URL, '_blank', 'noopener,noreferrer'),
+              },
+              {
+                key: 'settings',
+                label: t('settingsDialogTitle'),
+                icon: <IconSettingsOutline16 />,
+                onSelect: () => {
+                  closeMobileSider()
+                  openSettings('general')
+                },
+              },
+              {
+                key: 'help',
+                label: t('settingsHelpFeedback'),
+                icon: <IconHelpCircleOutline16 />,
+                onSelect: () => {
+                  closeMobileSider()
+                  openHelpPage()
+                },
+              },
+            ]}
           >
-            <span className={styles.userAvatar}>
-              {avatar ? (
-                <img className={styles.userAvatarImage} src={avatar} alt="" />
-              ) : (
-                displayName.charAt(0).toUpperCase()
-              )}
-            </span>
-            <span className={styles.userName}>{displayName}</span>
-            <span className={styles.userMore}>
-              <IconEllipsisOutline16 />
-            </span>
-          </button>
+            {({ open, toggle }) => (
+              <button
+                type="button"
+                className={styles.userTab}
+                aria-label={t('settings')}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={toggle}
+              >
+                <span className={styles.userAvatar}>
+                  {avatar ? (
+                    <img className={styles.userAvatarImage} src={avatar} alt="" />
+                  ) : (
+                    displayName.charAt(0).toUpperCase()
+                  )}
+                </span>
+                <span className={styles.userName}>{displayName}</span>
+                <span className={styles.userMore}>
+                  <IconEllipsisOutline16 />
+                </span>
+              </button>
+            )}
+          </Menu>
         </div>
       )}
       {mobile || collapsed ? null : <SessionSearchPanel anchorRef={searchAnchorRef} />}

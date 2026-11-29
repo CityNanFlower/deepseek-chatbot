@@ -1,6 +1,6 @@
 {
   "name": "deepseek-chatbot-web",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0",
   "description": "DeepSeek ChatBot 的 Web 客户端（桌面/平板，非官方）。",
   "license": "MIT",
   "private": true,
@@ -10,8 +10,9 @@
     "build": "rspack build -c rspack.config.ts --node-env production",
     "type": "tsc -p tsconfig.json",
     "lint": "oxlint src rspack.config.ts",
+    "i18n": "node tools/i18n_check.mjs",
     "format": "oxfmt --write .",
-    "check": "pnpm type && pnpm lint"
+    "check": "pnpm type && pnpm lint && pnpm i18n"
   },
   "dependencies": {
     "@types/katex": "^0.16.5",

@@ -1,34 +1,66 @@
+/* 上下文状态卡：4 等分，对齐 App 的紧凑卡片 */
 .bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+  width: 100%;
   padding: 6px 0 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 }
 
-.chip {
-  flex-shrink: 0;
-  padding: 3px 10px;
-  border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: 999px;
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 6px 7px;
+  border: none;
+  border-radius: 10px;
   background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: var(--ds-fs-11);
-  line-height: 17px;
-  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
+}
 
-  &:hover {
-    color: var(--dsw-alias-label-secondary);
-  }
+.card:hover {
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.cardIcon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.cardIcon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.cardTitle {
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cardValue {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .hidden {
@@ -37,12 +69,11 @@
 
 @media not all and (min-width: 768px) {
   .bar {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    padding: 5px 2px 1px;
+    gap: 5px;
+    padding: 5px 0 1px;
   }
 
-  .chip {
-    padding: 2px 9px;
+  .card {
+    padding: 6px;
   }
 }

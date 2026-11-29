@@ -15,7 +15,6 @@ import {
   IconSendOutline16,
   IconStopFill16,
   IconThinkOutline14,
-  IconVoiceCircleOutline20,
 } from '../base/icons.js'
 import { setSearch, setThinking, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
@@ -524,7 +523,11 @@ const Input = ({
               <>
                 <button
                   type="button"
-                  className={clsx(styles.circleButton, attachOpen && styles.circleButtonActive)}
+                  className={clsx(
+                    styles.circleButton,
+                    styles.attachButton,
+                    attachOpen && styles.circleButtonActive
+                  )}
                   aria-label={t('uploadFile')}
                   aria-expanded={attachOpen}
                   disabled={importingHistory || recording}
@@ -547,20 +550,17 @@ const Input = ({
                 ) : text.trim() || attachments.length > 0 ? (
                   submitButton
                 ) : (
-                  <button
-                    type="button"
-                    className={clsx(styles.circleButton, !voice.available && styles.disabled)}
-                    aria-label={t('voiceInput')}
-                    aria-disabled={!voice.available}
+                  <VoiceButton
+                    status="idle"
+                    seconds={0}
+                    disabled={!voice.available}
                     onClick={() => {
                       if (voice.available && !importingHistory) {
                         setHoldHeight(textareaWrapperRef.current?.offsetHeight ?? 0)
                         setHoldBar(true)
                       }
                     }}
-                  >
-                    <IconVoiceCircleOutline20 />
-                  </button>
+                  />
                 )}
               </>
             ) : (

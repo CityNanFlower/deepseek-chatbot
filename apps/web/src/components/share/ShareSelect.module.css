@@ -295,3 +295,26 @@
   gap: 12px;
   flex-shrink: 0;
 }
+
+@media not all and (min-width: 768px) {
+  /* 窄屏沿用桌面底栏结构：操作按钮空间不足时换行，避免被裁切 */
+  .bar {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+
+  .barLeft {
+    gap: 10px;
+  }
+
+  .barActions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .barActions > button {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}

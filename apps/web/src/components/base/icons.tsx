@@ -212,6 +212,22 @@ export const IconPhoneOutline20 = () => (
   </svg>
 )
 
+/** 智能手机（下载手机应用）：竖屏机身 + 底部指示条 */
+export const IconSmartphoneOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect
+      x={4.2}
+      y={1.6}
+      width={7.6}
+      height={12.8}
+      rx={2}
+      stroke="currentColor"
+      strokeWidth={1.4}
+    />
+    <path d="M7 12.7h2" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" />
+  </svg>
+)
+
 /** 震动反馈（设置行图标）：手机 + 两侧振动波 */
 export const IconVibrateOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -1115,6 +1131,20 @@ export const IconEllipsisVerticalOutline16 = () => (
     <circle cx={8} cy={3.2} r={1.25} fill="currentColor" />
     <circle cx={8} cy={8} r={1.25} fill="currentColor" />
     <circle cx={8} cy={12.8} r={1.25} fill="currentColor" />
+  </svg>
+)
+
+/** 费用：圆形 ¥ 符号（上下文状态卡） */
+export const IconCostOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx={8} cy={8} r={6.2} stroke="currentColor" strokeWidth={1.3} />
+    <path
+      d="M5.6 4.8 8 7.6l2.4-2.8M8 7.6v4M6.3 8.6h3.4M6.3 10.1h3.4"
+      stroke="currentColor"
+      strokeWidth={1.3}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 )
 

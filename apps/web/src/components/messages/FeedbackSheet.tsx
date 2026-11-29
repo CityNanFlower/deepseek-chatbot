@@ -73,13 +73,13 @@ export const FeedbackSheet = ({
       return
     }
     const material = [
-      '【举报回答】',
-      `时间：${new Date(createdAt).toLocaleString()}`,
-      `模型：${model}`,
-      `原因：${t(reason)}`,
-      detail.trim() ? `补充说明：${detail.trim()}` : '',
+      t('reportMaterialHeader'),
+      `${t('reportMaterialTime')}${new Date(createdAt).toLocaleString()}`,
+      `${t('reportMaterialModel')}${model}`,
+      `${t('reportMaterialReason')}${t(reason)}`,
+      detail.trim() ? `${t('reportMaterialDetail')}${detail.trim()}` : '',
       '',
-      '原文：',
+      t('reportMaterialOriginal'),
       text,
     ]
       .filter(Boolean)

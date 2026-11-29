@@ -43,11 +43,39 @@
   cursor: pointer;
 }
 
-/* 官方品牌字标：143×23，蓝色鲸鱼 + deepseek 小写字标 */
-.wordmark {
-  display: block;
-  width: 143px;
-  height: 23px;
+/* 自有品牌：鲸尾标识 + ChatBot for DeepSeek */
+.brandMark {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.brandName {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.brandNameMain {
+  overflow: hidden;
+  font-size: var(--ds-fs-14);
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-primary);
+}
+
+.brandNameSub {
+  overflow: hidden;
+  font-size: var(--ds-fs-11);
+  line-height: 14px;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .appName {
@@ -393,6 +421,12 @@
   display: flex;
   flex-shrink: 0;
   height: 64px;
+}
+
+/* 用户菜单触发器铺满底部，弹层按头像左缘对齐 */
+.userMenuAnchor {
+  display: flex;
+  width: 100%;
 }
 
 .userTab {

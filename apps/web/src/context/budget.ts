@@ -5,17 +5,28 @@ import { getContextRounds } from '../services/chat/reply.js'
 import { buildSystemPrompt } from '../services/chat/system.js'
 import type { AssistantMessage, Message, Session, UserMessage } from '../services/chat/types.js'
 import {
-  DEFAULT_CONTEXT_BUDGET,
+  DEFAULT_CONTEXT_BUDGET_CUSTOM_K,
   getContextLimits,
+  limitsForBudget,
+  resolveContextBudget,
   type ContextBudgetId,
+  type ContextBudgetSetting,
   type ContextLimits,
 } from './profiles.js'
-import { estimateMessageTokens, estimateTextTokens } from './tokens.js'
+import {
+  estimateAssistantTextTokens,
+  estimateAssistantTokens,
+  estimateAttachmentTokens,
+  estimateMessageTokens,
+  estimateTextTokens,
+  estimateToolResultTokens,
+  estimateUserTextTokens,
+} from './tokens.js'
 
 /**
- * 上下文预算（#5，默认日常档）：
- * - 预算档位见 `context/profiles.ts`（保守 32K/10 轮、日常 64K/20 轮、大窗口 128K/30 轮）；
- * - 超出时只裁掉最旧的整轮，绝不拆轮；
+ * 上下文预算（对齐 Android）：
+ * - 默认跟随模式：极速 128K、专家/创作 256K；也可固定 32/64/128/256K 或自定义 16–512K；
+ * - 只按 token 预算裁掉最旧的整轮，绝不拆轮；不再限制轮数；
  * - 硬上限 1,048,576（服务端上下文窗口）；超限仍由 400 预检兜底，不静默截断。
  */
 
@@ -31,44 +42,59 @@ export type ContextPlan = {
   includedTokens: number
   /** 历史全部轮次的估算 token */
   totalTokens: number
-  atRoundLimit: boolean
   atTokenLimit: boolean
 }
 
 export type ContextPlanOptions = {
-  maxRounds?: number
   /** 对话部分的 token 预算 */
   dialogueBudget?: number
+  /** 附件（图片/文档）的独立预算 */
+  attachmentsBudget?: number
   includeImages?: boolean
 }
 
 export const estimateRoundTokens = ([user, reply]: ContextRound, includeImages: boolean): number =>
   estimateMessageTokens(user, includeImages) + estimateMessageTokens(reply, includeImages)
 
+/** 轮次 token 拆分：第一项 = 文本/工具结果（对话预算管），第二项 = 附件（附件预算管） */
+export const estimateRoundSplitTokens = (
+  [user, reply]: ContextRound,
+  includeImages: boolean
+): [number, number] => [
+  estimateUserTextTokens(user) + estimateAssistantTokens(reply),
+  estimateAttachmentTokens(user, includeImages),
+]
+
 /**
- * 从最新一轮往前选，直到轮数或 token 预算用尽；至少保留最新一轮完整内容。
+ * 从最新一轮往前选，直到 token 预算用尽；至少保留最新一轮完整内容。
  * 轮次必须连续：遇到放不下的旧轮就停止，不会跳过它去取更早的轮次。
  */
 export const selectContextRounds = (
   rounds: ContextRound[],
   options: ContextPlanOptions = {}
 ): ContextPlan => {
-  const defaults = getContextLimits(DEFAULT_CONTEXT_BUDGET)
-  const maxRounds = options.maxRounds ?? defaults.recentRounds
+  const defaults = getContextLimits('daily')
   const dialogueBudget = options.dialogueBudget ?? defaults.dialogueBudget
+  const attachmentsBudget = options.attachmentsBudget ?? defaults.attachmentsBudget
   const includeImages = options.includeImages ?? true
   const selected: ContextRound[] = []
   let includedTokens = 0
+  let includedAttachments = 0
   let atTokenLimit = false
-  for (let index = rounds.length - 1; index >= 0 && selected.length < maxRounds; index -= 1) {
+  for (let index = rounds.length - 1; index >= 0; index -= 1) {
     const round = rounds[index]
-    const cost = estimateRoundTokens(round, includeImages)
-    if (selected.length > 0 && includedTokens + cost > dialogueBudget) {
+    const [textCost, attachmentCost] = estimateRoundSplitTokens(round, includeImages)
+    // 双预算：文本/工具结果吃对话预算，图片/文档吃附件预算——附件不再挤占对话轮次
+    const textFull = selected.length > 0 && includedTokens + textCost > dialogueBudget
+    const attachmentsFull =
+      selected.length > 0 && includedAttachments + attachmentCost > attachmentsBudget
+    if (textFull || attachmentsFull) {
       atTokenLimit = true
       break
     }
     selected.push(round)
-    includedTokens += cost
+    includedTokens += textCost
+    includedAttachments += attachmentCost
   }
   selected.reverse()
   return {
@@ -76,14 +102,36 @@ export const selectContextRounds = (
     totalRounds: rounds.length,
     includedRounds: selected.length,
     droppedRounds: rounds.length - selected.length,
-    includedTokens,
+    includedTokens: includedTokens + includedAttachments,
     totalTokens: rounds.reduce(
       (total, round) => total + estimateRoundTokens(round, includeImages),
       0
     ),
-    atRoundLimit: rounds.length > maxRounds,
     atTokenLimit,
   }
+}
+
+export type ContextBreakdown = {
+  /** system 中除长期记忆外的部分 */
+  systemPrompt: number
+  memory: number
+  /** 服务端注入的工具定义估算 */
+  tools: number
+  userMessages: number
+  attachments: number
+  assistantMessages: number
+  toolResults: number
+  outputReserve: number
+}
+
+/** 当前分支服务端实测的累计用量（只统计已结束回答的 usage） */
+export type CumulativeUsage = {
+  input: number
+  cached: number
+  output: number
+  total: number
+  /** 缓存命中率（0–100 整数） */
+  cacheRate: number
 }
 
 export type ContextUsage = {
@@ -110,6 +158,12 @@ export type ContextUsage = {
     output: number
     total: number
   } | null
+  /** 本分支已完成回答的平均输出速度（纯生成耗时，未完成的不计） */
+  averageTokensPerSecond: number | null
+  /** 上下文构成分类（UI 彩条/图例） */
+  breakdown: ContextBreakdown
+  /** 本分支累计实测用量 */
+  cumulativeUsage: CumulativeUsage
 }
 
 /** 发送前可用的对话预算：按 system 实际大小从软上限里扣，且不超过档位对话预算 */
@@ -122,9 +176,11 @@ export const dialogueBudgetFor = (systemTokens: number, limits: ContextLimits): 
 /** 当前会话的预算分析，供上下文与记忆 UI 展示；发送时按同一套规则裁剪 */
 export const analyzeSessionContext = (
   session: Session,
-  budgetId: ContextBudgetId = DEFAULT_CONTEXT_BUDGET
+  budgetSetting: ContextBudgetSetting = 'follow',
+  customK: number = DEFAULT_CONTEXT_BUDGET_CUSTOM_K
 ): ContextUsage => {
-  const limits = getContextLimits(budgetId)
+  const budgetId = resolveContextBudget(budgetSetting, session.modeId)
+  const limits = limitsForBudget(budgetSetting, session.modeId, customK)
   const visible = getVisibleMessages(session)
   const profile = resolveSessionProfile(session.modeId ?? 'chat', session.createModel)
   const includeImages = modelSupportsVision(profile.model)
@@ -132,8 +188,8 @@ export const analyzeSessionContext = (
   const systemTokens = estimateTextTokens(system)
   const rounds = getContextRounds(visible)
   const plan = selectContextRounds(rounds, {
-    maxRounds: limits.recentRounds,
     dialogueBudget: dialogueBudgetFor(systemTokens, limits),
+    attachmentsBudget: limits.attachmentsBudget,
     includeImages,
   })
   const memoryTokens = session.memory ? estimateTextTokens(session.memory) : 0
@@ -144,6 +200,67 @@ export const analyzeSessionContext = (
     .filter((message): message is AssistantMessage => message.role === 'assistant')
     .at(-1)
   const usage = lastReply?.usage
+  // 上下文构成分类：system / 记忆 / 工具定义 / 用户 / 附件 / 助手 / 工具结果 / 输出预留
+  const breakdown: ContextBreakdown = {
+    systemPrompt: Math.max(0, systemTokens - memoryTokens),
+    memory: memoryTokens,
+    tools: profile.tools === 'none' ? 0 : 1_000,
+    userMessages: plan.rounds.reduce(
+      (total, [user]) => total + estimateUserTextTokens(user),
+      0
+    ),
+    attachments: plan.rounds.reduce(
+      (total, [user]) => total + estimateAttachmentTokens(user, includeImages),
+      0
+    ),
+    assistantMessages: plan.rounds.reduce(
+      (total, [, reply]) => total + estimateAssistantTextTokens(reply),
+      0
+    ),
+    toolResults: plan.rounds.reduce(
+      (total, [, reply]) => total + estimateToolResultTokens(reply),
+      0
+    ),
+    outputReserve,
+  }
+  // 累计消耗：只统计服务端返回过 usage 的回答（输入含未命中/缓存创建/缓存命中）
+  let cumulativeInput = 0
+  let cumulativeCached = 0
+  let cumulativeOutput = 0
+  for (const message of visible) {
+    if (message.role !== 'assistant' || !message.usage) {
+      continue
+    }
+    cumulativeInput +=
+      message.usage.input_tokens +
+      message.usage.cache_creation_input_tokens +
+      message.usage.cache_read_input_tokens
+    cumulativeCached += message.usage.cache_read_input_tokens
+    cumulativeOutput += message.usage.output_tokens
+  }
+  const cumulativeUsage: CumulativeUsage = {
+    input: cumulativeInput,
+    cached: cumulativeCached,
+    output: cumulativeOutput,
+    total: cumulativeInput + cumulativeOutput,
+    cacheRate: cumulativeInput > 0 ? Math.round((cumulativeCached / cumulativeInput) * 100) : 0,
+  }
+  // 只统计已结束的回答：流式中不更新，数字在每轮结束后才变化。
+  // 分母用纯生成耗时（首个输出增量→流结束，相邻增量间隔 ≤2s 累计），旧消息没有计时则跳过。
+  let timedOutput = 0
+  let timedMillis = 0
+  for (const message of visible) {
+    if (
+      message.role !== 'assistant' ||
+      message.status === 'streaming' ||
+      !message.usage ||
+      !message.netGenMillis
+    ) {
+      continue
+    }
+    timedOutput += message.usage.output_tokens
+    timedMillis += message.netGenMillis
+  }
   return {
     budgetId,
     limits,
@@ -161,6 +278,10 @@ export const analyzeSessionContext = (
     ),
     shouldCompact: estimatedTotal >= limits.compressHint,
     overSoftLimit: estimatedTotal > limits.softLimit,
+    averageTokensPerSecond:
+      timedMillis > 0 ? Math.round((timedOutput * 1000) / timedMillis) : null,
+    breakdown,
+    cumulativeUsage,
     lastUsage: usage
       ? {
           input:
@@ -180,12 +301,19 @@ export const analyzeSessionContext = (
 /** 请求组装用：按会话模型能力、system 大小与用户预算档位裁剪历史 */
 export const planRequestContext = (
   history: Message[],
-  options: { system: string; model: ChatModel; budgetId: ContextBudgetId }
+  options: {
+    system: string
+    model: ChatModel
+    budgetSetting: ContextBudgetSetting
+    /** 用于跟随模式解析极速/专家档位 */
+    modeId?: string
+    customK?: number
+  }
 ): ContextPlan => {
-  const limits = getContextLimits(options.budgetId)
+  const limits = limitsForBudget(options.budgetSetting, options.modeId, options.customK)
   return selectContextRounds(getContextRounds(history), {
-    maxRounds: limits.recentRounds,
     dialogueBudget: dialogueBudgetFor(estimateTextTokens(options.system), limits),
+    attachmentsBudget: limits.attachmentsBudget,
     includeImages: modelSupportsVision(options.model),
   })
 }

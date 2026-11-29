@@ -4,8 +4,8 @@
   display: flex;
 }
 
-/* 官方欢迎页版式：内容列 840（左右 32）→ 输入卡 776；整块垂直居中，
-   问候行（鲸鱼 34×25 + 24/32 文字）→（模式胶囊 14+56）→ 21px → 输入卡。 */
+/* 欢迎页版式：内容列 840（左右 32）→ 输入卡 776；整块垂直居中，
+   鲸鱼 56 → 12 → 问候语 24/32 →（模式胶囊 14+56）→ 21px → 输入卡。 */
 .welcome {
   display: flex;
   flex-direction: column;
@@ -32,56 +32,27 @@
   margin-bottom: 21px;
 }
 
-/* 问候行：官方鲸鱼图标 + 24/32 文字，同一水平线 */
+/* 鲸鱼在上、问候语在下（与 Android 欢迎页一致） */
 .greetingRow {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0;
-}
-
-.whale {
-  display: block;
-  flex-shrink: 0;
-  width: 34px;
-  height: 25px;
-  margin-right: 10px;
-  object-fit: contain;
-  animation: bob 3.4s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .whale {
-    animation: none;
-  }
-}
-
-@keyframes bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-2px);
-  }
+  gap: 12px;
 }
 
 .capsuleSlot {
   margin-top: 14px;
 }
 
-/* 输入区容器：创作工具条绝对定位在其上方，不占布局 */
+/* 输入区容器 */
 .inputArea {
-  position: relative;
   width: 100%;
 }
 
+/* 创作工具条占用正常布局：不再绝对悬浮，避免盖住上方的模式胶囊 */
 .createToolbarSlot {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  right: 0;
+  width: 100%;
   animation: toolbarIn 0.22s ease both;
 }
 
@@ -114,6 +85,7 @@
   }
 }
 
+/* 移动端鲸鱼尺寸对齐 Android（whaleSizeMobile = 52dp） */
 @media not all and (min-width: 768px) {
   .container {
     flex-direction: column;
@@ -136,16 +108,11 @@
   }
 }
 
-/* 官方 <440：问候语缩为 20/500/28，鲸鱼 scale(.88) */
+/* 官方 <440：问候语缩为 20/500/28 */
 @media not all and (min-width: 440px) {
   .greeting {
     font-size: var(--ds-fs-20);
     line-height: 28px;
     font-weight: 500;
-  }
-
-  .whale {
-    width: 30px;
-    height: 22px;
   }
 }

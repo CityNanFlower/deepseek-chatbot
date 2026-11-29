@@ -133,7 +133,7 @@ export const SessionView = ({
           streaming={streaming}
           selecting={selecting}
           footer={
-            selecting && !isMobile ? (
+            selecting ? (
               <ShareSelectBar session={session} />
             ) : (
               <div

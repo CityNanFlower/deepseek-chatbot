@@ -70,27 +70,41 @@ const estimateToolTokens = (reply: AssistantMessage): number => {
   return total
 }
 
-/**
- * 单条消息进入请求时的估算。
- * 历史思考不回传（与 toAssistantParam 一致），因此不计入；续写前缀的思考由调用方单独加。
- */
-export const estimateMessageTokens = (message: Message, includeImages = true): number => {
-  if (message.role === 'user') {
-    return (
-      MESSAGE_OVERHEAD +
-      estimateTextTokens(message.content) +
-      estimateFileTokens(message.files, includeImages)
-    )
-  }
+/** 用户消息正文（含协议开销） */
+export const estimateUserTextTokens = (message: UserMessage): number =>
+  MESSAGE_OVERHEAD + estimateTextTokens(message.content)
+
+/** 附件：图片按视觉 token 估（无视觉模型不计），文档按解析文本长度粗估 */
+export const estimateAttachmentTokens = (
+  message: UserMessage,
+  includeImages = true
+): number => estimateFileTokens(message.files, includeImages)
+
+/** 助手正文（含协议开销；不含工具结果与 latest_reminder） */
+export const estimateAssistantTextTokens = (message: AssistantMessage): number => {
   let total = MESSAGE_OVERHEAD
   for (const block of message.blocks) {
     if (block.type === 'text') {
       total += estimateTextTokens(block.text)
     }
   }
-  total += estimateToolTokens(message)
-  if (message.latestReminder) {
-    total += estimateTextTokens(message.latestReminder) + REMINDER_OVERHEAD
-  }
   return total
 }
+
+/** 历史工具调用/结果 + latest_reminder（会随历史回传） */
+export const estimateToolResultTokens = (message: AssistantMessage): number =>
+  estimateToolTokens(message) +
+  (message.latestReminder ? estimateTextTokens(message.latestReminder) + REMINDER_OVERHEAD : 0)
+
+/** 助手消息正文 + 工具结果 + latest_reminder（历史思考不回传，不计） */
+export const estimateAssistantTokens = (message: AssistantMessage): number =>
+  estimateAssistantTextTokens(message) + estimateToolResultTokens(message)
+
+/**
+ * 单条消息进入请求时的估算。
+ * 历史思考不回传（与 toAssistantParam 一致），因此不计入；续写前缀的思考由调用方单独加。
+ */
+export const estimateMessageTokens = (message: Message, includeImages = true): number =>
+  message.role === 'user'
+    ? estimateUserTextTokens(message) + estimateAttachmentTokens(message, includeImages)
+    : estimateAssistantTokens(message)

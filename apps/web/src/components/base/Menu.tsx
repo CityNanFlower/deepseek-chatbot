@@ -17,9 +17,12 @@ export type MenuOption = {
 export const Menu = ({
   options,
   children,
+  anchorClassName,
 }: {
   options: MenuOption[]
   children: (props: { open: boolean; toggle: () => void }) => ReactNode
+  /** 触发器容器样式（例如铺满侧边栏底部） */
+  anchorClassName?: string
 }) => {
   const [open, setOpen] = useState(false)
   const { mounted, exiting } = usePresence(open, 140)
@@ -33,7 +36,7 @@ export const Menu = ({
 
   return (
     <>
-      <span ref={anchorRef} className={styles.anchor}>
+      <span ref={anchorRef} className={clsx(styles.anchor, anchorClassName)}>
         {children({ open, toggle: () => setOpen((value) => !value) })}
       </span>
       {mounted
