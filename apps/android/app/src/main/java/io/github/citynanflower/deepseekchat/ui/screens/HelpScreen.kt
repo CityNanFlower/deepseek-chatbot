@@ -37,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +47,7 @@ import io.github.citynanflower.deepseekchat.ui.components.DSIconButton
 import io.github.citynanflower.deepseekchat.ui.components.MarkdownText
 import io.github.citynanflower.deepseekchat.ui.components.SoftChip
 import io.github.citynanflower.deepseekchat.ui.components.DsIcons
+import io.github.citynanflower.deepseekchat.ui.components.WhaleMark
 import io.github.citynanflower.deepseekchat.ui.i18n.tr
 
 private data class HelpArticle(
@@ -57,19 +57,22 @@ private data class HelpArticle(
     val answer: String,
 )
 
-/** 语言切换后重新取值：getter 每次按当前语言翻译，避免顶层 val 冻结在首次加载时的语言。 */
+/** 分类：对齐官方 FAQ 的横向分类条，最后一项为意见反馈 */
 private val HELP_CATEGORIES: List<String> get() = listOf(
-    tr("开始使用"),
-    tr("对话与模式"),
-    tr("附件与文件"),
-    tr("上下文与记忆"),
-    tr("历史与归档"),
-    tr("语音"),
-    tr("分享"),
-    tr("设置与外观"),
-    tr("隐私与安全"),
-    tr("已知限制"),
+    tr("账号与 Key"),
+    tr("使用引导"),
+    tr("对话问题"),
+    tr("数据与隐私"),
+    tr("意见反馈"),
 )
+
+/** 旧文章分类 → 新分类：文章正文保留，只重构导航分类 */
+private fun helpCategoryOf(article: HelpArticle): String = when (article.category) {
+    tr("开始使用") -> tr("账号与 Key")
+    tr("对话与模式"), tr("附件与文件"), tr("上下文与记忆"), tr("语音"), tr("分享") -> tr("对话问题")
+    tr("历史与归档"), tr("隐私与安全") -> tr("数据与隐私")
+    else -> tr("使用引导")
+}
 
 private val HELP_ARTICLES: List<HelpArticle> get() = listOf(
     HelpArticle(
@@ -283,7 +286,7 @@ private val HELP_ARTICLES: List<HelpArticle> get() = listOf(
 fun HelpScreen(onClose: () -> Unit) {
     val colors = LocalDeepSeekColors.current
     var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf<String?>(null) }
+    var category by remember { mutableStateOf(HELP_CATEGORIES.first()) }
     var openArticle by remember { mutableStateOf<HelpArticle?>(null) }
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
@@ -366,17 +369,12 @@ fun HelpScreen(onClose: () -> Unit) {
             ) {
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(io.github.citynanflower.deepseekchat.R.drawable.ic_whale),
-                        contentDescription = null,
-                        tint = colors.brand,
-                        modifier = Modifier.size(32.dp),
-                    )
+                    WhaleMark(size = 32.dp, still = true, tint = colors.brand)
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text(tr("ChatBot for DeepSeek 帮助中心"), fontSize = (16 * hscale).sp, lineHeight = (24 * hscale).sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+                        Text(tr("帮助与反馈"), fontSize = (16 * hscale).sp, lineHeight = (24 * hscale).sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
                         Text(
-                            tr("按产品特性整理；找不到答案可提交反馈"),
+                            tr("按功能分类整理；找不到答案可提交反馈"),
                             fontSize = (13 * hscale).sp,
                             color = colors.textTertiary,
                         )
@@ -416,72 +414,59 @@ fun HelpScreen(onClose: () -> Unit) {
                     Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(tr("全部"), category == null) { category = null }
                     HELP_CATEGORIES.forEach { item ->
-                        FilterChip(item, category == item) { category = if (category == item) null else item }
+                        FilterChip(item, category == item) { category = item }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 val filtered = HELP_ARTICLES.filter { article ->
                     val localizedQuestion = io.github.citynanflower.deepseekchat.ui.i18n.tr(article.question)
                     val localizedAnswer = io.github.citynanflower.deepseekchat.ui.i18n.trBlock(article.answer)
-                    (category == null || article.category == category) &&
+                    helpCategoryOf(article) == category &&
                         (query.isBlank() || article.question.contains(query, ignoreCase = true) ||
                             article.answer.contains(query, ignoreCase = true) ||
                             localizedQuestion.contains(query, ignoreCase = true) ||
                             localizedAnswer.contains(query, ignoreCase = true))
                 }
-                if (filtered.isEmpty()) {
+                if (category != tr("意见反馈") && filtered.isEmpty()) {
                     Text(
                         tr("未找到相关问题，试试提交反馈。"),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textTertiary,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
-                } else {
-                    filtered.groupBy { it.category }.forEach { (cat, items) ->
-                        Text(
-                            cat,
-                            fontSize = (13 * hscale).sp,
-                            lineHeight = (18 * hscale).sp,
-                            color = colors.textTertiary,
-                            modifier = Modifier.padding(start = 16.dp, top = 28.2.dp, bottom = 8.dp),
-                        )
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isDark) androidx.compose.ui.graphics.Color(0xFF212123) else androidx.compose.ui.graphics.Color.White),
-                        ) {
-                            items.forEachIndexed { idx, article ->
-                                if (idx > 0) {
-                                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(if (isDark) androidx.compose.ui.graphics.Color(0xFF353638) else androidx.compose.ui.graphics.Color(0xFFF0F0F0)))
-                                }
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable { openArticle = article }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        article.question,
-                                        fontSize = (16 * hscale).sp,
-                                        lineHeight = (24 * hscale).sp,
-                                        color = colors.textPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Icon(
-                                        DsIcons.chevronRight,
-                                        contentDescription = null,
-                                        tint = colors.textTertiary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
+                } else if (category != tr("意见反馈")) {
+                    // 官方 FAQ 窄屏：扁平问题列表 + 分隔线 + 右箭头，不再使用分组卡片
+                    Column(Modifier.fillMaxWidth()) {
+                        filtered.forEachIndexed { idx, article ->
+                            if (idx > 0) {
+                                Box(Modifier.fillMaxWidth().height(0.5.dp).background(if (isDark) androidx.compose.ui.graphics.Color(0xFF353638) else androidx.compose.ui.graphics.Color(0xFFF0F0F0)))
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { openArticle = article }
+                                    .padding(vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    article.question,
+                                    fontSize = (16 * hscale).sp,
+                                    lineHeight = (24 * hscale).sp,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    DsIcons.chevronRight,
+                                    contentDescription = null,
+                                    tint = colors.textTertiary,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     }
                 }
+                if (category == tr("意见反馈")) {
                 Spacer(Modifier.height(20.dp))
                 Column(
                     Modifier
@@ -528,6 +513,33 @@ fun HelpScreen(onClose: () -> Unit) {
                         )
                     }
                 }
+                }
+                // 底部蓝色「意见反馈」胶囊（官方 FAQ 同款），切到反馈 tab
+                Spacer(Modifier.height(20.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.brand)
+                            .clickable { category = tr("意见反馈") }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            DsIcons.edit,
+                            contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            tr("意见反馈"),
+                            fontSize = (14 * hscale).sp,
+                            lineHeight = (20 * hscale).sp,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(28.dp))
             }
         }
@@ -544,7 +556,7 @@ private fun ArticleDetail(article: HelpArticle, modifier: Modifier, scroll: andr
             .padding(horizontal = 18.dp)
     ) {
         Spacer(Modifier.height(8.dp))
-        SoftChip(article.category, colors.brand)
+        SoftChip(helpCategoryOf(article), colors.brand)
         Spacer(Modifier.height(10.dp))
         Text(
             article.question,
