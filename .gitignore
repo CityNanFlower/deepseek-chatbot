@@ -48,3 +48,4 @@ apps/android/ui*.xml
 # 内部交接/私有记录（开源不入库）
 HANDOFF*.md
 internal/
+_archive_rewrite/
