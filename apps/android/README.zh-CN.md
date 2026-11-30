@@ -25,7 +25,7 @@ cd apps/android
 
 ### 本地归档
 
-Gradle 每次构建都会覆盖同名 APK。想把旧版留下来，用脚本归档到仓库根目录的 `dist/`（已 gitignore），文件名带版本号、日期时间、git 短 sha：
+Gradle 每次构建都会覆盖同名 APK。想把旧版留下来，用脚本归档到仓库根目录的 `dist-local/`（已 gitignore），文件名带版本号、日期时间、git 短 sha；`dist/` 只放 CI 构建的官方发布包：
 
 ```sh
 python apps/android/tools/archive_apk.py                 # release 优先，其次 debug

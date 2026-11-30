@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""把本地构建的 APK 归档到仓库根目录的 dist/，文件名带版本号、日期时间和 git 短 sha。
+"""把本地构建的 APK 归档到仓库根目录的 dist-local/，文件名带版本号、日期时间和 git 短 sha。
+
+dist/ 只放 CI 构建的官方发布包；本地构建/测试产物一律进 dist-local/，避免混发。
 
 版本号读自 apps/android/gradle/libs.versions.toml（appVersionName / appVersionCode）。
 每个归档同时生成 .sha256 文件（与 `sha256sum -c` 兼容），并默认每个变体保留最近 10 个。
@@ -25,7 +27,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ANDROID_ROOT = REPO_ROOT / "apps" / "android"
 VERSIONS_TOML = ANDROID_ROOT / "gradle" / "libs.versions.toml"
-DIST_DIR = REPO_ROOT / "dist"
+DIST_DIR = REPO_ROOT / "dist-local"
 APP_PREFIX = "ChatBot-for-DeepSeek"
 
 
@@ -106,7 +108,7 @@ def main() -> int:
     parser.add_argument("--apk", type=Path, help="直接指定 APK 路径（优先于 --variant）")
     parser.add_argument("--label", help="文件名中的标签；默认取变体名，--apk 时默认 custom")
     parser.add_argument("--keep", type=int, default=10, help="每个变体保留最近几个归档；0 表示不清理（默认 10）")
-    parser.add_argument("--dist", type=Path, default=DIST_DIR, help="归档目录（默认仓库根 dist/）")
+    parser.add_argument("--dist", type=Path, default=DIST_DIR, help="归档目录（默认仓库根 dist-local/；dist/ 只放 CI 官方包）")
     args = parser.parse_args()
 
     if args.apk:

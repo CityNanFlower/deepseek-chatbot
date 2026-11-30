@@ -67,5 +67,5 @@ docs/           Portable v3 契约与资产来源
 - Android 改动先用 debug 包在真机验证，通过后才进入发布流程。只有维护者明确要求时才发版（打 tag / GitHub Release），不要自行发布。
 - 应用版本号唯一来源是 `apps/android/gradle/libs.versions.toml`（`appVersionName` / `appVersionCode`）。版本 tag 用 `v<appVersionName>`；每次发版递增 `appVersionCode`，不复用；CI 会拒绝 tag 或 APK 元数据不一致的构建。GitHub Release 附签名 APK 与 `.sha256`。
 - 更新日志面向用户，写在 `docs/release-notes/vX.Y.Z.md`：用 `<!-- lang:zh -->` / `<!-- lang:en -->` 标记中英两段，并按「新增功能 / 体验优化 / 问题修复 / 其他变更」及对应英文标题分类；App 按当前语言显示对应段落。不写自动生成的 changelog 链接、哈希、commit 列表或代码块。缺少有效内容的 Release 会被 CI 拒绝。
-- 本地构建用 `python apps/android/tools/archive_apk.py` 归档到（已 gitignore 的）`dist/`；Gradle 产物每次构建都会被覆盖。
+- 本地构建用 `python apps/android/tools/archive_apk.py` 归档到（已 gitignore 的）`dist-local/`；Gradle 产物每次构建都会被覆盖。`dist/` 只放 CI 构建的官方发布包，禁止把本地测试包放进去。
 - R8 mapping 私下留存，不要随仓库公开。
