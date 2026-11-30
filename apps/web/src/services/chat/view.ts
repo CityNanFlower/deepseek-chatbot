@@ -252,6 +252,7 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     const result = results.get(block.id)
     // 只有签名、没有明文 URL 的网页仍用于请求，但没有可展示的链接。
     if (
+      block.name !== 'web_search' &&
       block.input.action === 'read_link' &&
       !block.input.url &&
       !(
@@ -263,9 +264,43 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
       return
     }
     flushPreamble()
-    const { kind, input } = block
     const status = getStatus(result, streaming)
     const last = steps.at(-1)
+
+    // Anthropic 标准 web_search：input 只有 query，没有 action。
+    if (block.name === 'web_search') {
+      const query = block.input.query?.trim()
+      const found =
+        result?.type === 'web_search_tool_result'
+          ? result.content.flatMap((item) =>
+              item.type === 'web_search_result'
+                ? [registry.add(item.url, item.title, item.page_age, item)]
+                : []
+            )
+          : []
+      const target = mergedSearch.get('search')
+      if (target) {
+        if (query) {
+          target.queries.push(query)
+        }
+        target.results.push(...found.filter((source) => !target.results.includes(source)))
+        target.status = mergeStatus([target.status, status])
+      } else {
+        const step: SearchStep = {
+          type: 'search',
+          key: block.id,
+          kind: 'search',
+          queries: query ? [query] : [],
+          results: found,
+          status,
+        }
+        steps.push(step)
+        mergedSearch.set('search', step)
+      }
+      return
+    }
+
+    const { kind, input } = block
 
     if (input.action === 'search') {
       const { queries } = input

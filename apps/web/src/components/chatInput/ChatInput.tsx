@@ -50,7 +50,7 @@ import { HoldOverlay } from './HoldOverlay.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { useTranslate, type TranslationKey } from '../../i18n/index.js'
-import { MODE_PROFILES, type ModeId } from '../../modes/modes.js'
+import { MODE_PROFILES, profileSupportsSearch, type ModeId } from '../../modes/modes.js'
 import { setWelcomeCreateTier, useWelcomeMode } from '../../modes/welcomeMode.js'
 import styles from './ChatInput.module.css'
 
@@ -488,7 +488,7 @@ const Input = ({
                 ))}
               </div>
             ) : null}
-            {/* 专家强制开思考、创作强制关（decisions §2），开关仅在极速模式出现；服务端搜索同样仅极速 */}
+            {/* 专家强制开思考、创作强制关（decisions §2），开关仅在极速模式出现；智能搜索极速/专家可用 */}
             {MODE_PROFILES[modeId].thinking === 'toggle' ? (
               <Tooltip content={t('deactivatedThinkTooltip')}>
                 <button
@@ -503,7 +503,7 @@ const Input = ({
                 </button>
               </Tooltip>
             ) : null}
-            {MODE_PROFILES[modeId].tools === 'url+search' ? (
+            {profileSupportsSearch(MODE_PROFILES[modeId]) ? (
               <Tooltip content={t('deactivatedSearchTooltip')}>
                 <button
                   type="button"

@@ -78,6 +78,7 @@ export const UsageSheet = ({
   }
   const cost = usageCost(message.usage, message.model, message.createdAt)
   const cumulative = sessionCost(session.messages)
+  const searches = message.usage.server_tool_use?.web_search_requests ?? 0
   return (
     <Modal
       open={open}
@@ -101,6 +102,11 @@ export const UsageSheet = ({
           </span>
         </div>
         <div className={styles.table}>{costRows(cost)}</div>
+        {searches > 0 ? (
+          <div className={styles.footnote}>
+            {t('usageSheetSearchRequests', { count: searches })}
+          </div>
+        ) : null}
         <div className={styles.footnote}>
           {t('usageSheetPeakOffPeak', {
             peak: formatMoney(cumulative.peakTotal),
