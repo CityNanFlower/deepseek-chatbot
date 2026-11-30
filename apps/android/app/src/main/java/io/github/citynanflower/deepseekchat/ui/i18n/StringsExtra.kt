@@ -494,4 +494,13 @@ internal val EN_EXTRA: Map<String, String> = buildMap {
     put("导入临时文件", "Import temp file")
     put("其他临时文件", "Other temp files")
 
+    // ---------- 帮助：更新与缓存 ----------
+    put("如何检查更新？", "How do I check for updates?")
+    put("正式版会在启动后自动检查更新，无需手动操作；发现新版本会弹出提示，可选择稍后、跳过该版本，或直接下载安装。跳过只对当前版本生效，发布更新的版本后会重新提示。", "Release builds check for updates automatically after launch. When a new version is available you can postpone it, skip that version, or download and install directly. Skipping applies only to the current version; a newer release will prompt again.")
+    put("也可以随时在「设置 → 检查更新」手动检查；已是最新版本时会提示「当前已是最新版本」。应用内下载完成后会校验安装包，再交给系统安装器。", "You can also check manually under Settings → Check for updates; when you're up to date it shows \"You're up to date\". The downloaded package is verified before handing off to the system installer.")
+    put("重复朗读会产生费用吗？", "Does replaying read-aloud cost extra?")
+    put("不会重复计费。同一条回答第一次朗读会请求 TTS 并缓存音频，之后再次朗读直接播放缓存；更换音色或回答内容变化才会重新生成。缓存可在「设置 → 数据管理 → 存储与缓存」清理。", "No. The first read-aloud requests TTS and caches the audio; replaying the same answer plays the cache. Changing the voice or the answer text regenerates it. Clear the cache under Settings → Data → Storage & cache.")
+    put("缓存占用空间吗？如何清理？", "Does cache take up space, and how do I clear it?")
+    put("会。朗读音频、更新安装包、网络图片、分享/摘录临时图等都在「设置 → 数据管理 → 存储与缓存」按分类展示，可勾选清理。会话和附件原件不会被缓存清理删除，导出对话仍会包含图片。", "Yes. Read-aloud audio, update packages, network images and share/excerpt temp files are listed by category under Settings → Data → Storage & cache, where you can select and clear them. Conversations and attachment originals are never removed by cache clearing, so exports still include images.")
+
 }
