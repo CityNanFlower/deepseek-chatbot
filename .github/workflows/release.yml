@@ -17,6 +17,32 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Verify tag matches version source
+        run: |
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo "::error::Release workflow must run on a vX.Y.Z tag; got $GITHUB_REF." >&2
+            exit 1
+          fi
+          VERSION_FILE=apps/android/gradle/libs.versions.toml
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          VERSION_NAME=$(sed -n 's/^appVersionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$VERSION_FILE")
+          VERSION_CODE=$(sed -n 's/^appVersionCode[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$VERSION_FILE")
+          echo "tag=$GITHUB_REF_NAME tagVersion=$TAG_VERSION versionName=$VERSION_NAME versionCode=$VERSION_CODE"
+          if [[ -z "$VERSION_NAME" || -z "$VERSION_CODE" ]]; then
+            echo "::error::appVersionName/appVersionCode missing from $VERSION_FILE." >&2
+            exit 1
+          fi
+          if [[ "$TAG_VERSION" != "$VERSION_NAME" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match appVersionName \"$VERSION_NAME\" in $VERSION_FILE." >&2
+            exit 1
+          fi
+          if [[ ! "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::appVersionCode must be a positive integer; got \"$VERSION_CODE\"." >&2
+            exit 1
+          fi
+          echo "EXPECTED_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "EXPECTED_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
       - name: Set up JDK 21
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
@@ -27,6 +53,33 @@ jobs:
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: "platforms;android-36 build-tools;36.0.0"
+
+      - name: Verify versionCode increases over latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PREV_TAG=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+          if [[ -z "$PREV_TAG" || "$PREV_TAG" == "$GITHUB_REF_NAME" ]]; then
+            echo "No previous release to compare against."
+            exit 0
+          fi
+          PREV_URL=$(gh release view "$PREV_TAG" --json assets --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | head -n1)
+          if [[ -z "$PREV_URL" ]]; then
+            echo "Previous release $PREV_TAG has no APK asset; skipping versionCode comparison."
+            exit 0
+          fi
+          curl -fsSL "$PREV_URL" -o "$RUNNER_TEMP/prev.apk"
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+          PREV_CODE=$("$AAPT2" dump badging "$RUNNER_TEMP/prev.apk" | head -n1 | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          echo "previous=$PREV_TAG versionCode=$PREV_CODE; current appVersionCode=$EXPECTED_VERSION_CODE"
+          if [[ -z "$PREV_CODE" ]]; then
+            echo "Could not read versionCode from $PREV_TAG; skipping comparison."
+            exit 0
+          fi
+          if (( EXPECTED_VERSION_CODE <= PREV_CODE )); then
+            echo "::error::appVersionCode must increase: $EXPECTED_VERSION_CODE <= $PREV_CODE from $PREV_TAG." >&2
+            exit 1
+          fi
 
       - name: Verify signing secrets
         env:
@@ -61,16 +114,31 @@ jobs:
           chmod +x gradlew
           ./gradlew :shared:test :app:assembleRelease --console=plain
 
+      - name: Verify packaged APK version
+        working-directory: apps/android
+        run: |
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+          BADGING=$("$AAPT2" dump badging app/build/outputs/apk/release/app-release.apk | head -n1)
+          echo "$BADGING"
+          ACTUAL_NAME=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$BADGING")
+          ACTUAL_CODE=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<<"$BADGING")
+          if [[ "$ACTUAL_NAME" != "$EXPECTED_VERSION_NAME" || "$ACTUAL_CODE" != "$EXPECTED_VERSION_CODE" ]]; then
+            echo "::error::Packaged APK is versionName=$ACTUAL_NAME versionCode=$ACTUAL_CODE; expected $EXPECTED_VERSION_NAME / $EXPECTED_VERSION_CODE." >&2
+            exit 1
+          fi
+
       - name: Prepare APK
         run: |
           mkdir -p out
-          cp apps/android/app/build/outputs/apk/release/app-release.apk "out/ChatBot-for-DeepSeek-${GITHUB_REF_NAME}.apk"
+          APK="ChatBot-for-DeepSeek-${GITHUB_REF_NAME}.apk"
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "out/$APK"
+          (cd out && sha256sum "$APK" > "$APK.sha256")
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            "out/ChatBot-for-DeepSeek-${GITHUB_REF_NAME}.apk" \
+            out/*.apk out/*.apk.sha256 \
             --title "$GITHUB_REF_NAME" \
             --generate-notes

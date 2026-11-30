@@ -163,7 +163,7 @@ enum class SettingsPage(val title: String, val parent: SettingsPage?) {
     Shared("我分享过的对话", Data),
 }
 
-// 版本号唯一来源：app/build.gradle.kts 的 versionName / versionCode
+// 版本号唯一来源：gradle/libs.versions.toml 的 appVersionName / appVersionCode
 private val APP_VERSION = io.github.citynanflower.deepseekchat.BuildConfig.VERSION_NAME
 private val APP_VERSION_CODE = io.github.citynanflower.deepseekchat.BuildConfig.VERSION_CODE
 

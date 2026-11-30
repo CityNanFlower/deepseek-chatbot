@@ -25,8 +25,9 @@ android {
         applicationId = "io.github.citynanflower.deepseekchat"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // 版本号唯一来源：gradle/libs.versions.toml
+        versionCode = libs.versions.appVersionCode.get().toInt()
+        versionName = libs.versions.appVersionName.get()
         // 检查更新走 GitHub Releases；仓库改名时只改这里
         buildConfigField("String", "GITHUB_REPO", "\"citynanflower/deepseek-chatbot\"")
     }

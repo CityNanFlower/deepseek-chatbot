@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-Kotlin + Jetpack Compose 原生 Android 客户端。签名 APK 发布在 GitHub Releases；版本号只写在 `app/build.gradle.kts`。
+Kotlin + Jetpack Compose 原生 Android 客户端。签名 APK 发布在 GitHub Releases；版本号只写在 `gradle/libs.versions.toml`（`appVersionName` / `appVersionCode`）。
 
 ## 模块
 
@@ -22,6 +22,18 @@ cd apps/android
 ```
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`。
+
+### 本地归档
+
+Gradle 每次构建都会覆盖同名 APK。想把旧版留下来，用脚本归档到仓库根目录的 `dist/`（已 gitignore），文件名带版本号、日期时间、git 短 sha：
+
+```sh
+python apps/android/tools/archive_apk.py                 # release 优先，其次 debug
+python apps/android/tools/archive_apk.py --variant debug # 指定变体
+python apps/android/tools/archive_apk.py --keep 5        # 每个变体保留最近 5 个
+```
+
+每个归档同时生成 `.sha256` 文件。发版必须递增 `appVersionCode` 并打 `v<appVersionName>` tag；CI 会拒绝 tag 与版本来源不一致、或 APK 元数据与版本来源不一致的构建。
 
 ## 规则
 

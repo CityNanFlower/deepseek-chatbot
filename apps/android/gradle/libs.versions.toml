@@ -15,6 +15,10 @@ androidCompileSdk = "36"
 androidMinSdk = "26"
 androidTargetSdk = "36"
 
+# 应用版本唯一来源：改这里，同步打 v<appVersionName> tag；发版必须递增 appVersionCode。
+appVersionName = "0.1.0"
+appVersionCode = "1"
+
 [libraries]
 jlatexmath-android = { module = "ru.noties:jlatexmath-android", version.ref = "jlatexmath" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }

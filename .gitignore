@@ -1,5 +1,6 @@
 # 依赖与构建产物
 node_modules/
+# 本地 APK 归档目录（archive_apk.py 写入；对外发布仍以 GitHub Releases 为准）
 dist/
 build/
 .gradle/
