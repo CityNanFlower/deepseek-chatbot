@@ -181,6 +181,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SessionRepository(application)
     private val attachments = AttachmentStore(application)
     private val client = DeepSeekClient()
+    private val cacheStore = io.github.citynanflower.deepseekchat.data.CacheStore(application)
+    private val updates = io.github.citynanflower.deepseekchat.data.UpdateManager(
+        application,
+        settings,
+    ) { message -> notify(message) }
+    val updateState: StateFlow<io.github.citynanflower.deepseekchat.data.UpdateState> = updates.state
 
     private val _state = MutableStateFlow(
         ChatUiState(
@@ -224,7 +230,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var voiceSecondsJob: Job? = null
     private var voiceStartedAt = 0L
 
-    private val readAloud = io.github.citynanflower.deepseekchat.voice.ReadAloudManager(client)
+    private val readAloud = io.github.citynanflower.deepseekchat.voice.ReadAloudManager(
+        client,
+        io.github.citynanflower.deepseekchat.voice.TtsCache(application),
+    )
     val readAloudState: StateFlow<io.github.citynanflower.deepseekchat.voice.ReadAloudState> =
         readAloud.state
 
@@ -1568,6 +1577,48 @@ private fun applyAssistantBlocks(
         refreshSettings()
     }
 
+    // -----------------------------------------------------------------------
+    // 更新
+    // -----------------------------------------------------------------------
+
+    fun checkForUpdate(manual: Boolean = true) = updates.check(manual)
+
+    fun autoCheckForUpdate() = updates.autoCheck()
+
+    fun onAppForeground() = updates.onForeground()
+
+    fun downloadUpdate() = updates.downloadAndInstall()
+
+    fun retryUpdate() = updates.retry()
+
+    fun dismissUpdate() = updates.dismiss()
+
+    fun skipUpdateVersion() = updates.skipCurrentVersion()
+
+    fun updateBrowserUrl(): String = updates.browserUrl()
+
+    // -----------------------------------------------------------------------
+    // 存储与缓存
+    // -----------------------------------------------------------------------
+
+    suspend fun loadCacheSnapshot(): io.github.citynanflower.deepseekchat.data.CacheSnapshot =
+        withContext(Dispatchers.IO) { cacheStore.snapshot() }
+
+    /** 只清理 cacheDir；会话/附件原件不在清理范围内。 */
+    fun clearCaches(
+        categories: Set<io.github.citynanflower.deepseekchat.data.CacheCategory>,
+        onDone: (Long) -> Unit,
+    ) {
+        if (io.github.citynanflower.deepseekchat.data.CacheCategory.Tts in categories) readAloud.stop()
+        if (io.github.citynanflower.deepseekchat.data.CacheCategory.Updates in categories) {
+            updates.cancelForCacheClear()
+        }
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) { cacheStore.clear(categories) }
+            onDone(freed)
+        }
+    }
+
     fun setUserName(value: String) {
         settings.userName = value
         refreshSettings()
@@ -2335,7 +2386,8 @@ private fun applyAssistantBlocks(
         CreateTier.entries.firstOrNull { it.wire == value } ?: CreateTier.Flash
 
     override fun onCleared() {
-        readAloud.stop()
+        readAloud.release()
+        updates.close()
         uploadJobs.values.forEach { it.cancel() }
         voiceCall.release()
         super.onCleared()

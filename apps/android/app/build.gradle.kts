@@ -25,10 +25,23 @@ android {
         applicationId = "io.github.citynanflower.deepseekchat"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        // 版本号唯一来源：gradle/libs.versions.toml
+        versionCode = libs.versions.appVersionCode.get().toInt()
+        versionName = libs.versions.appVersionName.get()
         // 检查更新走 GitHub Releases；仓库改名时只改这里
         buildConfigField("String", "GITHUB_REPO", "\"citynanflower/deepseek-chatbot\"")
+        // 更新检查 API 回退链（逗号分隔）：直连优先，失败再走国内代理
+        buildConfigField(
+            "String",
+            "UPDATE_API_BASES",
+            "\"https://api.github.com,https://gh-proxy.com/https://api.github.com\"",
+        )
+        // APK 下载回退链（前缀拼接原始 asset URL，逗号分隔；直连始终优先尝试）
+        buildConfigField(
+            "String",
+            "UPDATE_DOWNLOAD_PROXIES",
+            "\"https://ghfast.top/,https://gh-proxy.com/\"",
+        )
     }
 
     signingConfigs {

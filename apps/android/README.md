@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Native Android client, written in Kotlin with Jetpack Compose. The signed APK is published on GitHub Releases; the version number lives only in `app/build.gradle.kts`.
+Native Android client, written in Kotlin with Jetpack Compose. The signed APK is published on GitHub Releases; the version number lives only in `gradle/libs.versions.toml` (`appVersionName` / `appVersionCode`).
 
 ## Modules
 
@@ -22,6 +22,18 @@ cd apps/android
 ```
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Local archive
+
+`gradle` overwrites the APK in place on every build. To keep older builds, archive them into the repo-root `dist/` (git-ignored) with version, build time and git SHA in the filename:
+
+```sh
+python apps/android/tools/archive_apk.py                 # release first, then debug
+python apps/android/tools/archive_apk.py --variant debug # explicit variant
+python apps/android/tools/archive_apk.py --keep 5        # keep the 5 most recent per variant
+```
+
+Each archive also gets a `.sha256` file. Releasing requires bumping `appVersionCode` and tagging `v<appVersionName>`; CI rejects a tag that does not match the version source or an APK whose metadata differs from it.
 
 ## Rules
 

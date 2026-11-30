@@ -107,6 +107,8 @@ import io.github.citynanflower.deepseekchat.context.budgetFollowsMode
 import io.github.citynanflower.deepseekchat.context.resolveContextBudget
 import io.github.citynanflower.deepseekchat.context.analyzeSessionContext
 import io.github.citynanflower.deepseekchat.context.limitsFor
+import io.github.citynanflower.deepseekchat.data.CacheCategory
+import io.github.citynanflower.deepseekchat.data.CacheSnapshot
 import io.github.citynanflower.deepseekchat.data.LocationData
 import io.github.citynanflower.deepseekchat.local.visibleMessages
 import io.github.citynanflower.deepseekchat.local.LocalPreset
@@ -149,6 +151,7 @@ enum class SettingsPage(val title: String, val parent: SettingsPage?) {
     Root("设置", null),
     Account("账号管理", null),
     Data("数据管理", null),
+    Storage("存储与缓存", Data),
     FontSize("字体大小", null),
     Personalize("个性化", null),
     Presets("预设管理", Personalize),
@@ -163,7 +166,7 @@ enum class SettingsPage(val title: String, val parent: SettingsPage?) {
     Shared("我分享过的对话", Data),
 }
 
-// 版本号唯一来源：app/build.gradle.kts 的 versionName / versionCode
+// 版本号唯一来源：gradle/libs.versions.toml 的 appVersionName / appVersionCode
 private val APP_VERSION = io.github.citynanflower.deepseekchat.BuildConfig.VERSION_NAME
 private val APP_VERSION_CODE = io.github.citynanflower.deepseekchat.BuildConfig.VERSION_CODE
 
@@ -195,10 +198,7 @@ fun SettingsScreen(
             blackTip = null
         }
     }
-    // 检查更新：GitHub Releases；发现新版本时弹更新对话框
-    var updateRelease by remember { mutableStateOf<io.github.citynanflower.deepseekchat.data.GitHubRelease?>(null) }
-    var checkingUpdate by remember { mutableStateOf(false) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // 检查更新：状态与弹窗由 UpdateManager 统一管理（启动/回前台/设置页共用）
     val colors = LocalDeepSeekColors.current
     val scale = LocalFontScale.current
 
@@ -211,37 +211,7 @@ fun SettingsScreen(
     // 子页拦截系统返回键回父页；根页放行给宿主（宿主负责连带关闭侧边栏）
     androidx.activity.compose.BackHandler(enabled = page != SettingsPage.Root) { navigateBack() }
 
-    val checkUpdate = {
-        if (!checkingUpdate) {
-            checkingUpdate = true
-            showTip(tr("正在检查更新…"))
-            scope.launch {
-                val result = io.github.citynanflower.deepseekchat.data.UpdateChecker.check(
-                    io.github.citynanflower.deepseekchat.BuildConfig.GITHUB_REPO,
-                    APP_VERSION,
-                )
-                when (result) {
-                    is io.github.citynanflower.deepseekchat.data.UpdateResult.Available ->
-                        updateRelease = result.release
-                    io.github.citynanflower.deepseekchat.data.UpdateResult.UpToDate ->
-                        showTip(tr("当前已是最新版本"))
-                    is io.github.citynanflower.deepseekchat.data.UpdateResult.Failed -> {
-                        val reason = when (result.reason) {
-                            io.github.citynanflower.deepseekchat.data.FailureReason.NotConfigured ->
-                                tr("仓库未配置", en = "Repository not configured")
-                            io.github.citynanflower.deepseekchat.data.FailureReason.Network ->
-                                tr("网络错误", en = "Network error")
-                            io.github.citynanflower.deepseekchat.data.FailureReason.Http ->
-                                result.detail
-                        }
-                        showTip(tr("检查更新失败：%s").format(reason))
-                    }
-                }
-                checkingUpdate = false
-            }
-        }
-        Unit
-    }
+    val checkUpdate: () -> Unit = { vm.checkForUpdate(manual = true) }
 
     val isDarkRoot = io.github.citynanflower.deepseekchat.ui.LocalIsDark.current
     // 用户协议 / 隐私政策：右上角「在浏览器中打开」跳官方全文
@@ -334,6 +304,7 @@ fun SettingsScreen(
                         SettingsPage.FontSize -> {} // 宿主已独立满高分支处理
                         SettingsPage.Account -> AccountPage(state, vm, onOpen = { page = it }, showTip = showTip)
                         SettingsPage.Data -> DataPage(state, vm, onExport, onImport, pendingImportName, onConfirmImport, onCancelImport, onOpen = { page = it })
+                        SettingsPage.Storage -> StoragePage(vm, showTip = showTip)
                         SettingsPage.Personalize -> PersonalizePage(state, vm) { page = SettingsPage.Presets }
                         SettingsPage.Presets -> PresetsPage(state, vm)
                         SettingsPage.Context -> ContextPage(
@@ -366,9 +337,6 @@ fun SettingsScreen(
         }
         // 居中黑底白字小弹窗（与主页自动朗读提示共用 DsCenterTip）
         DsCenterTip(blackTip)
-    }
-    updateRelease?.let { release ->
-        UpdateDialog(release = release, onDismiss = { updateRelease = null })
     }
 }
 
@@ -585,14 +553,25 @@ private fun SettingsCard(
     )
 }
 
+/** 同卡多行之间的细分隔线（设置页统一 0.5dp；默认从行文字左缘起）。 */
+@Composable
+private fun SettingsRowDivider(start: androidx.compose.ui.unit.Dp = 12.dp) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = start)
+            .height(0.5.dp)
+            .background(LocalDeepSeekColors.current.border),
+    )
+}
+
 /**
  * 设置卡片标题：与「用户名」「更多账号信息」等行文字完全同口径（16sp / 24sp / W400 / 左对齐）。
  * 用户反馈「头像 / API Key 管理 / 余额 / 更多」字号偏小，故与 DSRow（NavRow）基准统一，
  * 同时左侧基准从 13dp 收回 12dp（NavRow 行内 start=12dp），保证文字左缘、中线一致。
  */
 @Composable
-private fun SettingsCardTitle(text: String, modifier: Modifier = Modifier) {
-    val scale = LocalFontScale.current
+private fun SettingsCardTitle(text: String, modifier: Modifier = Modifier) {    val scale = LocalFontScale.current
     Text(
         text,
         fontSize = (DsTokens.fs16 * scale).sp,
@@ -1409,19 +1388,28 @@ private fun DataPage(
         uri?.let { vm.exportSessions(pendingExportIds, it) }
     }
 
-    // 官方数据管理：每行独立卡片、无图标、删除行无箭头、卡距 28dp
+    // 设置根页同款分组规范：GroupLabel + 多行 SettingsCard；删除历史单独一张危险操作卡
+    var cacheBytes by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { cacheBytes = vm.loadCacheSnapshot().cacheTotal }
+
+    GroupLabel(tr("对话数据"), first = true)
     SettingsCard {
         NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("导入历史对话")) { onImport() }
-    }
-    Spacer(Modifier.height(28.dp))
-    SettingsCard {
+        SettingsRowDivider()
         NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("导出历史对话")) { exportOpen = true }
-    }
-    Spacer(Modifier.height(28.dp))
-    SettingsCard {
+        SettingsRowDivider()
         NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("我分享过的对话")) { onOpen(SettingsPage.Shared) }
     }
-    Spacer(Modifier.height(28.dp))
+
+    GroupLabel(tr("存储与空间"))
+    SettingsCard {
+        NavRow(
+            label = tr("存储与缓存"),
+            value = cacheBytes?.let(::formatStorageSize),
+        ) { onOpen(SettingsPage.Storage) }
+    }
+
+    GroupLabel(tr("危险操作"))
     SettingsCard {
         NavRow(label = io.github.citynanflower.deepseekchat.ui.i18n.tr("删除所有历史对话"), danger = true, showChevron = false) { confirmDelete = true }
     }
@@ -1467,6 +1455,192 @@ private fun DataPage(
             onDismiss = { confirmDelete = false },
         )
     }
+}
+
+/**
+ * 存储与缓存：勾选式清理。只操作 cacheDir；会话与附件原件只读展示，永不在此删除。
+ */
+@Composable
+private fun StoragePage(vm: ChatViewModel, showTip: (String) -> Unit) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    val iconScale = LocalIconScale.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var snapshot by remember { mutableStateOf<CacheSnapshot?>(null) }
+    var selected by remember { mutableStateOf(CacheCategory.entries.toSet()) }
+    var expanded by remember { mutableStateOf(true) }
+    var clearing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { snapshot = vm.loadCacheSnapshot() }
+
+    val categories = CacheCategory.entries
+    val total = snapshot?.cacheTotal ?: 0L
+    val selectedBytes = snapshot?.let { snap -> selected.sumOf { snap.sizeOf(it) } } ?: 0L
+    val allSelected = categories.all { it in selected }
+    val someSelected = selected.isNotEmpty() && !allSelected
+
+    Column(
+        Modifier.fillMaxWidth().padding(top = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            formatStorageSize(total),
+            fontSize = (DsTokens.fs24 * scale).sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            tr("缓存可再生，清理后按需重新生成"),
+            fontSize = (DsTokens.fs13 * scale).sp,
+            color = colors.textTertiary,
+        )
+    }
+    Spacer(Modifier.height(14.dp))
+
+    SettingsCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable { expanded = !expanded }
+                .padding(start = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(24.dp * iconScale), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (expanded) DsIcons.chevronDown else DsIcons.chevronRight,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(14.dp * iconScale),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                tr("缓存数据"),
+                fontSize = (DsTokens.fs16 * scale).sp,
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                tr("已选 %s").format(formatStorageSize(selectedBytes)),
+                fontSize = (DsTokens.fs13 * scale).sp,
+                color = colors.textTertiary,
+            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clickable {
+                        selected = if (allSelected) emptySet() else categories.toSet()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                CheckBox(on = allSelected, indeterminate = someSelected)
+            }
+        }
+        if (expanded) {
+            SettingsRowDivider(start = 48.dp)
+            categories.forEachIndexed { index, category ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            selected = if (category in selected) selected - category else selected + category
+                        }
+                        .padding(start = 48.dp, end = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        cacheCategoryLabel(category),
+                        fontSize = (DsTokens.fs15 * scale).sp,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        formatStorageSize(snapshot?.sizeOf(category) ?: 0L),
+                        fontSize = (DsTokens.fs13 * scale).sp,
+                        color = colors.textTertiary,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    CheckBox(on = category in selected)
+                }
+                if (index < categories.lastIndex) SettingsRowDivider(start = 48.dp)
+            }
+        }
+    }
+
+    GroupLabel(tr("用户数据"))
+    SettingsCard {
+        StorageInfoRow(tr("会话记录"), formatStorageSize(snapshot?.sessionsBytes ?: 0L))
+        SettingsRowDivider()
+        StorageInfoRow(tr("附件原件"), formatStorageSize(snapshot?.attachmentBytes ?: 0L))
+    }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        tr("导出对话需要图片原件，缓存清理不会删除附件。"),
+        fontSize = (DsTokens.fs12 * scale).sp,
+        lineHeight = (18 * scale).sp,
+        color = colors.textTertiary,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+
+    Spacer(Modifier.height(20.dp))
+    DsButton(
+        text = tr("清理已选（%s）").format(formatStorageSize(selectedBytes)),
+        enabled = snapshot != null && selected.isNotEmpty() && !clearing,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            if (clearing) return@DsButton
+            clearing = true
+            vm.clearCaches(selected) { freed ->
+                clearing = false
+                showTip(tr("已清理 %s").format(formatStorageSize(freed)))
+                scope.launch {
+                    snapshot = vm.loadCacheSnapshot()
+                    selected = CacheCategory.entries.toSet()
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun StorageInfoRow(label: String, value: String) {
+    val colors = LocalDeepSeekColors.current
+    val scale = LocalFontScale.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = 12.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = (DsTokens.fs16 * scale).sp,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(value, fontSize = (DsTokens.fs13 * scale).sp, color = colors.textTertiary)
+    }
+}
+
+private fun cacheCategoryLabel(category: CacheCategory): String = when (category) {
+    CacheCategory.Tts -> tr("朗读音频")
+    CacheCategory.Updates -> tr("更新安装包")
+    CacheCategory.Images -> tr("图片缓存")
+    CacheCategory.ShareAndExcerpt -> tr("分享与摘录临时图")
+    CacheCategory.Camera -> tr("相机临时照片")
+    CacheCategory.ImportTemp -> tr("导入临时文件")
+    CacheCategory.Other -> tr("其他临时文件")
+}
+
+private fun formatStorageSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f GB", bytes / 1024.0 / 1024 / 1024)
+    bytes >= 1024L * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1024.0 / 1024)
+    bytes >= 1024L -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
 }
 
 /** 导出历史对话弹窗：搜索 + 全选 + 会话多选，底部导出全部/导出所选（对齐 Web ExportPicker） */
@@ -1618,19 +1792,24 @@ private fun visibleSessions(sessions: List<SessionSummary>, needle: String) =
     }
 
 @Composable
-private fun CheckBox(on: Boolean) {
+private fun CheckBox(on: Boolean, indeterminate: Boolean = false) {
     val colors = LocalDeepSeekColors.current
-    val scale = LocalFontScale.current
+    val filled = on || indeterminate
     Box(
         Modifier
             .size((18 * LocalIconScale.current).dp)
             .clip(CircleShape)
-            .background(if (on) colors.brand else Color.Transparent)
-            .border(1.5.dp, if (on) colors.brand else colors.textCaption, CircleShape),
+            .background(if (filled) colors.brand else Color.Transparent)
+            .border(1.5.dp, if (filled) colors.brand else colors.textCaption, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (on) {
-            Icon(DsIcons.check, contentDescription = null, tint = Color.White, modifier = Modifier.size((10 * LocalIconScale.current).dp))
+        when {
+            on -> Icon(DsIcons.check, contentDescription = null, tint = Color.White, modifier = Modifier.size((10 * LocalIconScale.current).dp))
+            indeterminate -> Box(
+                Modifier
+                    .size(width = (8 * LocalIconScale.current).dp, height = 1.5.dp)
+                    .background(Color.White, CircleShape),
+            )
         }
     }
 }
@@ -1773,52 +1952,6 @@ private fun SharedSessionsPage(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
     }
-}
-
-@Composable
-private fun UpdateDialog(
-    release: io.github.citynanflower.deepseekchat.data.GitHubRelease,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalDeepSeekColors.current
-    val uriHandler = LocalUriHandler.current
-    val version = release.tagName.removePrefix("v").ifBlank { release.name }
-    val note = release.body.trim().ifBlank { tr("本次更新包含稳定性改进与界面细节优化。") }
-    DSDialog(
-        title = tr("发现新版本"),
-        onDismiss = onDismiss,
-        content = {
-            Column(
-                Modifier
-                    .heightIn(max = 300.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    tr("最新版本：%s").format(version),
-                    fontSize = (DsTokens.fs16 * LocalFontScale.current).sp,
-                    color = colors.textPrimary,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    note,
-                    style = DsCaptionTextStyle(),
-                    color = colors.textSecondary,
-                )
-            }
-        },
-        footer = {
-            DsButton(io.github.citynanflower.deepseekchat.ui.i18n.tr("取消"), style = DsButtonStyle.Outlined, onClick = onDismiss)
-            DsButton(tr("前往下载"), onClick = {
-                val downloadUrl = release.assets
-                    .firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && it.downloadUrl.isNotBlank() }
-                    ?.downloadUrl
-                    ?: release.htmlUrl.takeIf { it.isNotBlank() }
-                    ?: "https://github.com/citynanflower/deepseek-chatbot/releases/latest"
-                runCatching { uriHandler.openUri(downloadUrl) }
-                onDismiss()
-            })
-        },
-    )
 }
 
 @Composable

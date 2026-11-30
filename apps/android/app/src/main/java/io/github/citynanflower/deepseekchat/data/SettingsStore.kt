@@ -114,6 +114,20 @@ class SettingsStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_AUTO_READ, value).apply()
 
     // -----------------------------------------------------------------------
+    // 检查更新
+    // -----------------------------------------------------------------------
+
+    /** 上次检查时间（毫秒），用于 24 小时节流；自动与手动共用 */
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_AT, value).apply()
+
+    /** 用户「跳过此版本」的 tag（无 v 前缀）；null 表示未跳过 */
+    var skippedUpdateTag: String?
+        get() = prefs.getString(KEY_SKIPPED_UPDATE_TAG, null)
+        set(value) = prefs.edit().putString(KEY_SKIPPED_UPDATE_TAG, value).apply()
+
+    // -----------------------------------------------------------------------
     // 账号资料（仅本机）
     // -----------------------------------------------------------------------
 
@@ -430,6 +444,8 @@ class SettingsStore(context: Context) {
         private const val KEY_FONT_FOLLOW = "font_follow_system"
         private const val KEY_TTS_VOICE = "tts_voice"
         private const val KEY_AUTO_READ = "auto_read_aloud"
+        private const val KEY_LAST_UPDATE_CHECK_AT = "last_update_check_at"
+        private const val KEY_SKIPPED_UPDATE_TAG = "skipped_update_tag"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_AVATAR = "avatar_path"
         private const val KEY_THINKING_COLLAPSE = "thinking_auto_collapse"

@@ -64,5 +64,8 @@ Put pure logic that can be unit-tested in `shared/`. Platform APIs belong in `ap
 - `main` should always build. Work on short branches: `feat/*`, `fix/*`, `chore/*`, `docs/*`.
 - One logical change per commit/PR. Mention what changed, why, and how it was verified.
 - `main` is protected: i18n, secret scan and Web checks must pass; force pushes and deletions are blocked. Android tests + debug build are required when Android code changes.
-- Tag releases as `vX.Y.Z`; bump `versionCode` every release and never reuse it. Attach a signed APK to the GitHub Release.
+- Verify Android changes on a physical device with a debug APK before proposing or cutting a release. Publish (tag / GitHub Release) only when the maintainer explicitly asks for a release.
+- The app version has a single source: `apps/android/gradle/libs.versions.toml` (`appVersionName` / `appVersionCode`). Tag releases as `v<appVersionName>`; bump `appVersionCode` every release and never reuse it. CI rejects mismatched tags or APK metadata. Attach the signed APK and its `.sha256` to the GitHub Release.
+- Release notes are user-facing and live in `docs/release-notes/vX.Y.Z.md`. Provide Chinese and English sections wrapped in `<!-- lang:zh -->` / `<!-- lang:en -->` markers, grouped under category headings (`新增功能` / `体验优化` / `问题修复` / `其他变更`, and `New features` / `Improvements` / `Bug fixes` / `Other changes`). The app shows the section matching its language. Do not include auto-generated changelog links, hashes, commit lists or code fences. CI rejects releases without valid notes.
+- Archive local builds with `python apps/android/tools/archive_apk.py` (writes git-ignored `dist/`); Gradle output is overwritten on every build.
 - Keep the R8 mapping file private; publish it separately only if you intentionally support symbolicating user crash reports.

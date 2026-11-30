@@ -5,4 +5,6 @@
     <cache-path name="camera" path="camera/" />
     <!-- 摘录分享（选中文字 → 分享）：ExcerptShare 写入 cache/excerpt/ -->
     <cache-path name="excerpt" path="excerpt/" />
+    <!-- 应用内更新：下载完成的 APK（UpdateManager 写入 cache/updates/） -->
+    <cache-path name="updates" path="updates/" />
 </paths>
