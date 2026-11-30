@@ -61,7 +61,8 @@ export const MODE_PROFILES: Record<ModeId, ModeProfile> = {
     // pro 走 Anthropic 标准 web_search 服务端工具（Messages 通道直接可用）
     tools: 'standard-search',
     safetyCheck: true,
-    sameStreamTitle: true,
+    // pro 不支持同流 title，改由回答后的独立 flash 请求补标题
+    sameStreamTitle: false,
     maxTokens: 32768,
   },
   create: {

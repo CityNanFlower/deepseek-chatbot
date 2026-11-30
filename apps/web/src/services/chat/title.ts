@@ -2,10 +2,9 @@ import { streamMessage } from '../api/client.js'
 import { buildMessageRequest } from '../api/request.js'
 
 /**
- * 创作模式的会话标题（decisions §2）：title 与采样参数互斥，
- * 同流声明 title 会禁用温度等采样，因此创作模式不用同流标题，
- * 改在回答结束后另发一次低成本 flash 非思考请求。
- * 极速/专家模式仍走同流标题（免费、无需额外请求）。
+ * 专家/创作的会话标题（decisions §2）：title 与采样参数、标准 web_search 互斥，
+ * pro 也不支持同流 title，因此统一在回答结束后另发一次低成本 flash 非思考请求。
+ * 极速模式仍走同流标题（免费、无需额外请求）。
  */
 const TITLE_SYSTEM_PROMPT =
   '你为对话生成简短标题：使用与用户提问相同的语言，不超过 20 字，' +

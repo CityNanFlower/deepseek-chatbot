@@ -1282,10 +1282,10 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
   })
 
 /**
- * 创作模式的独立标题请求（flash 非思考，成本低）。
+ * 专家/创作的独立标题请求（flash 非思考，成本低）。
  * 会话已有标题（含生成期间用户手动重命名）则跳过写入；删除/替换历史期间不发起。
  */
-const requestCreateTitle = async (sessionId: string, question: string) => {
+const requestSessionTitle = async (sessionId: string, question: string) => {
   if (!question.trim() || getSession(sessionId)?.title || get().importingHistory) {
     return
   }
@@ -1372,10 +1372,12 @@ const streamReply = async (
   overrides?: MessageOverrides
 ) => {
   const controller = new AbortController()
-  // 会话级模式只读：生成期间以会话绑定为准；同流标题仅极速/专家（创作走独立请求）。
+  // 会话级模式只读：生成期间以会话绑定为准；同流标题仅极速，专家/创作走独立请求。
   const session = getSession(sessionId)
   const modeId = session?.modeId ?? 'chat'
   const profile = resolveSessionProfile(modeId, session?.createModel)
+  // 标准 web_search 与 safety_check / title 互斥；仅专家开启搜索时触发独立标题。
+  const proWebSearch = modeId === 'expert' && (initial.search ?? false)
   const sameStreamTitle = profile.sameStreamTitle && !getSession(sessionId)?.title
   if (sameStreamTitle) {
     titleRequests.add(controller)
@@ -1461,7 +1463,8 @@ const streamReply = async (
                 )
               : undefined,
             tools: serverTools(modeId, initial.search ?? false),
-            safetyCheck: profile.safetyCheck,
+            // 标准 web_search 不能与 safety_check / title 同请求（服务端限制）
+            safetyCheck: profile.safetyCheck && !proWebSearch,
             title: sameStreamTitle && titleRequests.has(controller),
           }),
           controller.signal
@@ -1493,9 +1496,9 @@ const streamReply = async (
           }
         }
         finish('done')
-        // 创作模式：回答完成后另发独立标题请求（同流 title 会禁用采样参数，decisions §2）。
-        if (modeId === 'create' && !controller.signal.aborted) {
-          void requestCreateTitle(sessionId, request.question.content)
+        // 专家/创作：回答完成后另发独立标题请求（pro 不支持同流 title）。
+        if ((modeId === 'create' || modeId === 'expert') && !controller.signal.aborted) {
+          void requestSessionTitle(sessionId, request.question.content)
         }
         break
       } catch (error) {
