@@ -137,6 +137,23 @@ fun DeepSeekApp(state: ChatUiState, vm: ChatViewModel) {
     // 官方 cu4：max(xdpi,ydpi) > 460 视为高密度屏，密度表索引 +1。
     val displayMetrics = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
     val highDensity = maxOf(displayMetrics.xdpi, displayMetrics.ydpi) > 460f
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val updateState by vm.updateState.collectAsState()
+    // 启动后延迟检查一次；回前台由生命周期回调触发（内部 24h 节流）
+    LaunchedEffect(state.settings.onboarded) {
+        if (state.settings.onboarded) {
+            delay(5000)
+            vm.autoCheckForUpdate()
+        }
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.onAppForeground()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.foundation.LocalIndication provides io.github.citynanflower.deepseekchat.ui.components.NoIndication,
     ) {
@@ -179,6 +196,23 @@ fun DeepSeekApp(state: ChatUiState, vm: ChatViewModel) {
         Box(Modifier.fillMaxSize()) {
             AppContent(state, vm, dark)
             if (minorLocked) MinorCurfewLock()
+            if (updateState.visible) {
+                io.github.citynanflower.deepseekchat.ui.components.UpdateDialog(
+                    state = updateState,
+                    onDismiss = vm::dismissUpdate,
+                    onSkip = vm::skipUpdateVersion,
+                    onDownload = vm::downloadUpdate,
+                    onRetry = vm::retryUpdate,
+                    onBrowser = {
+                        runCatching {
+                            appContext.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(vm.updateBrowserUrl())),
+                            )
+                        }.onSuccess { vm.dismissUpdate() }
+                    },
+                    onOpenPermission = vm::downloadUpdate,
+                )
+            }
         }
     }
     }
