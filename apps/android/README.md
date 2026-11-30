@@ -25,7 +25,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Local archive
 
-`gradle` overwrites the APK in place on every build. To keep older builds, archive them into the repo-root `dist/` (git-ignored) with version, build time and git SHA in the filename:
+`gradle` overwrites the APK in place on every build. To keep older builds, archive them into the repo-root `dist-local/` (git-ignored) with version, build time and git SHA in the filename; `dist/` is reserved for official CI-built release APKs:
 
 ```sh
 python apps/android/tools/archive_apk.py                 # release first, then debug
