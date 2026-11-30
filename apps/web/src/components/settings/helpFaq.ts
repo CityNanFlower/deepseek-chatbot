@@ -55,8 +55,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'guide',
     question: { zh: '极速、专家、创作三种模式怎么选？', en: 'Which mode should I use?' },
     answer: {
-      zh: '极速（flash）速度快，支持深度思考与搜索；专家（pro）输出上限更高，适合复杂推理，但不支持图片；创作模式固定关闭思考，可配置预设、体裁与温度。模式在创建会话时绑定。',
-      en: 'Flash is fast and supports thinking/search; Pro has a higher output limit and suits complex reasoning but not images; Create disables thinking and offers presets, genres and temperature. The mode is fixed when a chat is created.',
+      zh: '极速（flash）速度快，支持深度思考与智能搜索；专家（pro）输出上限更高，同样支持深度思考与智能搜索（标准服务端搜索，来源列表通常不带正文角标），但不支持图片；创作模式固定关闭思考，可配置预设、体裁与温度。模式在创建会话时绑定。',
+      en: 'Flash is fast and supports thinking and search. Pro has a higher output limit, also supports thinking and search (standard server-side search; sources usually appear as a list without inline citation markers), but not images. Create disables thinking and offers presets, genres and temperature. The mode is fixed when a chat is created.',
     },
   },
   {
@@ -82,8 +82,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'chat',
     question: { zh: '深度思考与智能搜索怎么用？', en: 'How do thinking and search work?' },
     answer: {
-      zh: '输入框下方的两个开关控制本轮请求。思考过程只用于展示，不进入后续上下文；智能搜索会调用官方网页搜索并返回来源列表。',
-      en: 'The two toggles below the composer apply to this turn. Thinking is display-only and not sent back as context; search calls the official web tools and returns sources.',
+      zh: '输入框下方的两个开关控制本轮请求。思考过程只用于展示，不进入后续上下文；智能搜索极速与专家都可用：极速走 DeepSeek 扩展搜索/网页阅读，正文带引用角标；专家走标准服务端搜索，返回来源列表（通常不带文中角标）。创作模式不支持搜索。',
+      en: 'The two toggles below the composer apply to this turn. Thinking is display-only and not sent back as context. Search is available in both Flash and Pro: Flash uses the DeepSeek search/read tools with inline citations; Pro uses standard server-side search and returns a source list without inline markers. Create does not support search.',
     },
   },
   {

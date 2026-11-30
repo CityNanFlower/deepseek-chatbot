@@ -1,10 +1,9 @@
 import type {
   ChatModel,
   CreateMessageRequest,
-  DeepseekReadUrlTool,
-  DeepseekWebSearchTool,
   MessageParam,
   ReasoningEffort,
+  ServerTool,
 } from './types.js'
 
 /**
@@ -25,7 +24,7 @@ export type MessageRequestConfig = {
   /** 采样温度；仅非思考请求有效 */
   temperature?: number
   /** 服务端联网工具；空数组整体省略 */
-  tools: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
+  tools: ServerTool[]
   /** high 档基础风控；创作模式不传以保留采样参数 */
   safetyCheck: boolean
   /** 同流标题（仅每会话首轮；创作模式走独立标题请求） */

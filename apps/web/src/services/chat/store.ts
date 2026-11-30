@@ -8,7 +8,12 @@ import { buildMessageRequest } from '../api/request.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
 import { useSettings } from '../settings.js'
-import { resolveSessionProfile, type ModeId } from '../../modes/modes.js'
+import {
+  EXPERT_WEB_SEARCH_MAX_USES,
+  profileSupportsSearch,
+  resolveSessionProfile,
+  type ModeId,
+} from '../../modes/modes.js'
 import {
   clampCreateTemperature,
   resetWelcomeMode,
@@ -58,7 +63,7 @@ const FILE_RETRY_LIMIT = 2
 /** 退避基数，第 n 次重试等待 2^n 倍；连续失败达到上限就放弃，把原始报错展示出来 */
 const FILE_RETRY_BASE_DELAY = 1000
 
-/** 模式能力表决定可声明的工具；极速模式里智能搜索开关再控制 web_search（含边想边搜）。 */
+/** 模式能力表决定可声明的工具；智能搜索开关再控制 web_search（极速扩展工具 / 专家标准工具）。 */
 const serverTools = (mode: ModeId, search: boolean): NonNullable<CreateMessageRequest['tools']> => {
   if (mode === 'chat') {
     const tools: NonNullable<CreateMessageRequest['tools']> = [
@@ -69,7 +74,16 @@ const serverTools = (mode: ModeId, search: boolean): NonNullable<CreateMessageRe
     }
     return tools
   }
-  // 专家/创作：pro 上服务端 web tools 未记载（decisions §3），创作无检索。
+  if (mode === 'expert' && search) {
+    return [
+      {
+        type: 'web_search_20250305',
+        name: 'web_search',
+        max_uses: EXPERT_WEB_SEARCH_MAX_USES,
+      },
+    ]
+  }
+  // 创作无检索；专家关闭搜索时不声明任何工具。
   return []
 }
 
@@ -286,7 +300,7 @@ export const bindChatPersistence = () => {
 export type MessageOverrides = {
   /** 覆盖深度思考开关；创作模式始终强制关 */
   thinking?: boolean
-  /** 覆盖智能搜索；仅极速模式生效 */
+  /** 覆盖智能搜索；极速/专家生效 */
   search?: boolean
   /** 追加到 system 末尾（语音情景提示） */
   systemSuffix?: string
@@ -306,8 +320,10 @@ const createReply = (
     model: resolveSessionModel(session),
     // 极速/专家随开关；创作强制关（decisions §2 + 2026-11-17 反馈）
     thinking: modeId === 'create' ? false : (overrides?.thinking ?? thinking),
-    // 服务端搜索仅极速模式声明
-    search: modeId === 'chat' ? (overrides?.search ?? search) : false,
+    // 服务端搜索：极速走扩展工具，专家走标准工具
+    search: profileSupportsSearch(resolveSessionProfile(modeId, session?.createModel))
+      ? (overrides?.search ?? search)
+      : false,
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -1019,7 +1035,9 @@ export const continueReply = (sessionId: string, messageId: string) => {
     // 未记录请求配置的回复，续写时使用会话绑定的模型和当前开关。
     model: previous.model ?? resolveSessionModel(session),
     thinking: previous.thinking ?? (modeId === 'create' ? false : thinking),
-    search: previous.search ?? (modeId === 'chat' ? search : false),
+    search: previous.search ?? (
+      profileSupportsSearch(resolveSessionProfile(modeId, session.createModel)) ? search : false
+    ),
     status: 'pending',
     stopReason: undefined,
     stopDetails: undefined,
@@ -1264,10 +1282,10 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
   })
 
 /**
- * 创作模式的独立标题请求（flash 非思考，成本低）。
+ * 专家/创作的独立标题请求（flash 非思考，成本低）。
  * 会话已有标题（含生成期间用户手动重命名）则跳过写入；删除/替换历史期间不发起。
  */
-const requestCreateTitle = async (sessionId: string, question: string) => {
+const requestSessionTitle = async (sessionId: string, question: string) => {
   if (!question.trim() || getSession(sessionId)?.title || get().importingHistory) {
     return
   }
@@ -1354,10 +1372,12 @@ const streamReply = async (
   overrides?: MessageOverrides
 ) => {
   const controller = new AbortController()
-  // 会话级模式只读：生成期间以会话绑定为准；同流标题仅极速/专家（创作走独立请求）。
+  // 会话级模式只读：生成期间以会话绑定为准；同流标题仅极速，专家/创作走独立请求。
   const session = getSession(sessionId)
   const modeId = session?.modeId ?? 'chat'
   const profile = resolveSessionProfile(modeId, session?.createModel)
+  // 标准 web_search 与 safety_check / title 互斥；仅专家开启搜索时触发独立标题。
+  const proWebSearch = modeId === 'expert' && (initial.search ?? false)
   const sameStreamTitle = profile.sameStreamTitle && !getSession(sessionId)?.title
   if (sameStreamTitle) {
     titleRequests.add(controller)
@@ -1443,7 +1463,8 @@ const streamReply = async (
                 )
               : undefined,
             tools: serverTools(modeId, initial.search ?? false),
-            safetyCheck: profile.safetyCheck,
+            // 标准 web_search 不能与 safety_check / title 同请求（服务端限制）
+            safetyCheck: profile.safetyCheck && !proWebSearch,
             title: sameStreamTitle && titleRequests.has(controller),
           }),
           controller.signal
@@ -1475,9 +1496,9 @@ const streamReply = async (
           }
         }
         finish('done')
-        // 创作模式：回答完成后另发独立标题请求（同流 title 会禁用采样参数，decisions §2）。
-        if (modeId === 'create' && !controller.signal.aborted) {
-          void requestCreateTitle(sessionId, request.question.content)
+        // 专家/创作：回答完成后另发独立标题请求（pro 不支持同流 title）。
+        if ((modeId === 'create' || modeId === 'expert') && !controller.signal.aborted) {
+          void requestSessionTitle(sessionId, request.question.content)
         }
         break
       } catch (error) {

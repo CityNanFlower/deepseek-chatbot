@@ -368,6 +368,7 @@ export const zh = {
   usageSheetPeriodPeak: '高峰时段',
   usageSheetPeriodOffPeak: '空闲时段',
   usageSheetPeakOffPeak: '高峰 ¥{peak} · 空闲 ¥{offPeak}',
+  usageSheetSearchRequests: '联网搜索 {count} 次',
   usageRate: '¥{price}/M',
   usageMoney: '¥{amount}',
   messageTokenUsage: '↑{input} ↓{output} · {total} tok',

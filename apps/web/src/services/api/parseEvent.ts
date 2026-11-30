@@ -49,13 +49,21 @@ const readBlock = (value: unknown): OutputBlockStart | null => {
       } as OutputBlockStart
     case 'server_tool_use': {
       const input = value.input
+      if (!isString(value.id) || !isRecord(input)) {
+        return null
+      }
+      // Anthropic 标准 web_search：input 只有 query，没有 action；kind 归一为 search。
+      if (value.name === 'web_search') {
+        if (input.query !== undefined && !isString(input.query)) {
+          return null
+        }
+        return { ...value, kind: 'search' } as OutputBlockStart
+      }
       if (
-        !isString(value.id) ||
         !['search', 'deep_search', 'read_link', 'image_search', 'deep_image_search'].includes(
           value.kind as string
         ) ||
-        !['deepseek_web_search', 'deepseek_read_url'].includes(value.name as string) ||
-        !isRecord(input)
+        !['deepseek_web_search', 'deepseek_read_url'].includes(value.name as string)
       ) {
         return null
       }
@@ -81,36 +89,49 @@ const readBlock = (value: unknown): OutputBlockStart | null => {
       }
       break
     }
-    case 'web_search_tool_result':
+    case 'web_search_tool_result': {
+      // 标准 web_search 的结果块可能不带 kind；缺省按普通搜索处理。
+      const kind = isString(value.kind) ? value.kind : 'search'
       if (
         !isString(value.tool_use_id) ||
-        !['search', 'deep_search', 'image_search', 'deep_image_search'].includes(
-          value.kind as string
-        ) ||
+        !['search', 'deep_search', 'image_search', 'deep_image_search'].includes(kind) ||
         !Array.isArray(value.content)
       ) {
         return null
       }
       return {
         ...value,
-        content: value.content.filter((item) => {
+        kind,
+        // 标准 web_search 的结果不带站点摘要/图标等扩展字段，统一补成 null。
+        content: value.content.flatMap((item) => {
           if (!isRecord(item)) {
-            return false
+            return []
           }
           if (item.type === 'web_search_tool_result_error') {
-            return isString(item.error_code)
+            return isString(item.error_code) ? [item] : []
           }
-          return (
-            item.type === 'web_search_result' &&
-            isString(item.url) &&
-            isString(item.title) &&
-            isNullableString(item.snippet) &&
-            isNullableString(item.site_name) &&
-            isNullableString(item.site_icon) &&
-            isNullableString(item.page_age)
-          )
+          if (
+            item.type !== 'web_search_result' ||
+            !isString(item.url) ||
+            !isString(item.title)
+          ) {
+            return []
+          }
+          return [
+            {
+              ...item,
+              snippet: isString(item.snippet) ? item.snippet : null,
+              site_name: isString(item.site_name) ? item.site_name : null,
+              site_icon: isString(item.site_icon) ? item.site_icon : null,
+              page_age: isString(item.page_age) ? item.page_age : null,
+              encrypted_content: isString(item.encrypted_content)
+                ? item.encrypted_content
+                : '',
+            },
+          ]
         }),
       } as OutputBlockStart
+    }
     case 'web_fetch_tool_result': {
       const content = value.content
       if (

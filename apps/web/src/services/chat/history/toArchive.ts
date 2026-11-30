@@ -1,4 +1,4 @@
-import type { ServerToolUseBlock } from '../../api/types.js'
+import type { ServerToolUseBlock, StandardWebSearchToolUseBlock } from '../../api/types.js'
 import { getVisibleMessages, normalizeSession } from '../branches.js'
 import { describeReply } from '../describe.js'
 import type { AssistantMessage, Message, ReplyBlock, Session, UserMessage } from '../types.js'
@@ -46,7 +46,41 @@ const userFragments = (message: UserMessage, exportImage: ExportImage): Fragment
   ]
 }
 
-const toolFragment = (tool: ServerToolUseBlock, result: ReplyBlock | undefined): Fragment[] => {
+const toolFragment = (
+  tool: ServerToolUseBlock | StandardWebSearchToolUseBlock,
+  result: ReplyBlock | undefined
+): Fragment[] => {
+  // Anthropic 标准 web_search：input 只有 query，没有 action。
+  if (!('action' in tool.input)) {
+    const items = result?.type === 'web_search_tool_result' ? result.content : []
+    const query = tool.input.query?.trim()
+    return [
+      {
+        type: 'TOOL_SEARCH',
+        queries: query ? [query] : [],
+        status:
+          result?.type !== 'web_search_tool_result'
+            ? 'WIP'
+            : items.some((item) => item.type === 'web_search_tool_result_error')
+              ? 'FAILED'
+              : 'FINISHED',
+        results: items.flatMap((item) =>
+          item.type === 'web_search_result'
+            ? [
+                {
+                  url: item.url,
+                  title: item.title,
+                  snippet: item.snippet,
+                  published_at: isoOrNull(item.page_age),
+                  site_name: item.site_name,
+                  site_icon: item.site_icon ?? null,
+                },
+              ]
+            : []
+        ),
+      },
+    ]
+  }
   const { input } = tool
   if (input.action === 'search') {
     const items = result?.type === 'web_search_tool_result' ? result.content : []

@@ -390,6 +390,7 @@ export const en = {
   usageSheetPeriodPeak: 'Peak hours',
   usageSheetPeriodOffPeak: 'Off-peak',
   usageSheetPeakOffPeak: 'Peak ¥{peak} · Off-peak ¥{offPeak}',
+  usageSheetSearchRequests: '{count} web search(es)',
   usageRate: '¥{price}/M',
   usageMoney: '¥{amount}',
   messageTokenUsage: '↑{input} ↓{output} · {total} tok',

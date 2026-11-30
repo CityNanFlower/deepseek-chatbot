@@ -4,8 +4,8 @@ import type { ChatModel, ReasoningEffort } from '../services/api/types.js'
 /**
  * 会话级模式（decisions §2/§5）：建会话时确定，会话中只读不可切换。
  * - chat（极速）：flash，思考与搜索随输入区开关，服务端联网工具；
- * - expert（专家）：v4-pro，思考可开关（开时 effort 默认 high），检索走客户端独立
- *   Search/Fetch 注入（#3 之后的任务），不声明服务端 web tools；
+ * - expert（专家）：v4-pro，思考可开关（开时 effort 默认 high），智能搜索走
+ *   Anthropic 标准 web_search_20250305（max_uses=5）；
  * - create（创作）：思考强制关，带采样参数（因此不传 safety_check / title / tools），
  *   模型档位建会话时定（标准 flash / 强化 pro），标题另发独立请求。
  */
@@ -34,7 +34,7 @@ export type ModeProfile = {
   model: ChatModel
   thinking: 'toggle' | 'fixed-on' | 'fixed-off'
   effort: Extract<ReasoningEffort, 'high' | 'max'>
-  tools: 'none' | 'url' | 'url+search'
+  tools: 'none' | 'url' | 'url+search' | 'standard-search'
   safetyCheck: boolean
   sameStreamTitle: boolean
   maxTokens?: number
@@ -56,12 +56,13 @@ export const MODE_PROFILES: Record<ModeId, ModeProfile> = {
     id: 'expert',
     labelKey: 'modeExpertName',
     model: 'deepseek-v4-pro',
-    // 专家模式同样提供深度思考开关（用户反馈：检索暂缺，至少能控思考）
     thinking: 'toggle',
     effort: 'high',
-    tools: 'none',
+    // pro 走 Anthropic 标准 web_search 服务端工具（Messages 通道直接可用）
+    tools: 'standard-search',
     safetyCheck: true,
-    sameStreamTitle: true,
+    // pro 不支持同流 title，改由回答后的独立 flash 请求补标题
+    sameStreamTitle: false,
     maxTokens: 32768,
   },
   create: {
@@ -101,6 +102,13 @@ export const resolveSessionProfile = (
   }
   return profile
 }
+
+/** 该模式是否提供智能搜索开关（flash 走扩展工具，pro 走标准工具） */
+export const profileSupportsSearch = (profile: ModeProfile): boolean =>
+  profile.tools === 'url+search' || profile.tools === 'standard-search'
+
+/** 标准 web_search 的单次请求搜索次数上限（Anthropic 语义 max_uses） */
+export const EXPERT_WEB_SEARCH_MAX_USES = 5
 
 /** 该模型是否支持图片视觉输入（v4-pro 纯文本，decisions §2/§4） */
 export const modelSupportsVision = (model: ChatModel): boolean => model === 'deepseek-flash'

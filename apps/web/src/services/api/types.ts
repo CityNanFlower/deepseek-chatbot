@@ -57,6 +57,15 @@ export type ServerToolUseBlock = {
   kind: ServerToolKind
 }
 
+/** Anthropic 标准 web_search_20250305 的服务端调用：input 只有 query，没有 action。 */
+export type StandardWebSearchToolUseBlock = {
+  type: 'server_tool_use'
+  id: string
+  name: 'web_search'
+  input: { query?: string }
+  kind: 'search'
+}
+
 export type WebSearchResult = {
   type: 'web_search_result'
   title: string
@@ -118,6 +127,7 @@ export type WebFetchToolResultBlock = {
 
 export type ServerToolBlock =
   | ServerToolUseBlock
+  | StandardWebSearchToolUseBlock
   | WebSearchToolResultBlock
   | WebFetchToolResultBlock
 
@@ -175,6 +185,15 @@ export type DeepseekReadUrlTool = {
   name: 'deepseek_read_url'
 }
 
+/** pro 的 Anthropic 标准服务端搜索工具（与 flash 的 DeepSeek 扩展工具互斥） */
+export type WebSearch20250305Tool = {
+  type: 'web_search_20250305'
+  name: 'web_search'
+  max_uses: number
+}
+
+export type ServerTool = DeepseekWebSearchTool | DeepseekReadUrlTool | WebSearch20250305Tool
+
 export type CreateMessageRequest = {
   model: ChatModel
   system: string
@@ -186,7 +205,7 @@ export type CreateMessageRequest = {
   max_tokens?: number
   /** 采样温度 0–2；思考模式下服务端固定为 1，传入值无效 */
   temperature?: number
-  tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
+  tools?: ServerTool[]
   safety_check?: { level: 'high' }
   title?: { enabled: boolean }
 }
